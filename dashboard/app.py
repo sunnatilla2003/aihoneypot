@@ -31,7 +31,12 @@ from core.engine import HoneypotEngine  # noqa: E402
 from core.web_honeypot import IT_NOTES_FILE, VIP_FILE, WebPortal, sql_error_text, vip_clients_rows  # noqa: E402
 from simulator import attack_generator as sim  # noqa: E402
 
-st.set_page_config(page_title="Nexora Logistics — Enterprise Security & SOC Platform", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title="Nexora Logistics", page_icon="🚚", layout="wide")
+
+# SOC paneli faqat maxfiy kalitli havola orqali ochiladi:  ?view=soc&key=<SOC_ACCESS_KEY>
+# Oddiy havolada tashrif buyuruvchi (yoki hujumchi) faqat korporativ portalni ko'radi.
+_qp = st.query_params
+SOC_VIEW = _qp.get("view") == "soc" and _qp.get("key") == config.SOC_ACCESS_KEY
 
 DISPLAY_TZ = "Asia/Tashkent"
 MODE_COLORS = {config.MODE_TRADITIONAL: "#f59e0b", config.MODE_HYBRID: "#38bdf8"}
@@ -170,9 +175,17 @@ hr{border-color:var(--line)!important}
 # ==========================================================================
 #  Sidebar: til va ma'lumot manbai
 # ==========================================================================
-with st.sidebar:
-    lang_label = st.radio("🌐 Til / Language", ["O'zbekcha", "English"], horizontal=True)
+if SOC_VIEW:
+    with st.sidebar:
+        lang_label = st.radio("🌐 Til / Language", ["O'zbekcha", "English"], horizontal=True)
     lang = "uz" if lang_label == "O'zbekcha" else "en"
+else:
+    st.markdown("<style>[data-testid='stSidebar'],[data-testid='stSidebarCollapsedControl'],"
+                "[data-testid='collapsedControl'],[data-testid='stToolbar'],[data-testid='stDecoration']"
+                "{display:none!important}</style>", unsafe_allow_html=True)
+    _sp, _lc = st.columns([8, 1])
+    lang = "en" if _lc.segmented_control("lang", ["UZ", "EN"], default="UZ", key="portal_lang",
+                                         label_visibility="collapsed") == "EN" else "uz"
 
 
 def T(key):
@@ -265,53 +278,54 @@ def _safe_inline(text):
 # ==========================================================================
 #  Sidebar: sensorlar va boshqaruv
 # ==========================================================================
-with st.sidebar:
-    source_opts = {"benchmark": T("source_benchmark"), "live": T("source_live"), "all": T("source_all")}
-    source = st.selectbox(T("data_source"), list(source_opts), format_func=source_opts.get)
+if SOC_VIEW:
+    with st.sidebar:
+        source_opts = {"benchmark": T("source_benchmark"), "live": T("source_live"), "all": T("source_all")}
+        source = st.selectbox(T("data_source"), list(source_opts), format_func=source_opts.get)
 
-    st.markdown(f"**{T('server_status')}**")
-    st.markdown(f"🟢 {T('sensor_portal')} — {T('online')}")
-    status = sim.servers_status()
-    with st.expander(f"{T('ext_sensors')} ({sum(status.values())}/{len(status)})"):
-        for key, up in status.items():
-            mode, proto = key.split(":")
-            st.markdown(f"{'🟢' if up else '⚫'} {MODE_LABEL[mode]} · {proto.upper()} "
-                        f"`:{config.ports_for(mode)[proto]}` — {T('online') if up else T('offline')}")
-        live_runs = st.number_input(T("live_runs"), 2, 100, 8)
-        if st.button(T("run_live_sim"), width="stretch"):
-            if not all(status.values()):
-                st.error(T("servers_down"))
-            else:
-                bar = st.progress(0.0, text=T("sim_running"))
-                sim.run_live(runs=int(live_runs), progress=lambda p: bar.progress(p, text=T("sim_running")))
+        st.markdown(f"**{T('server_status')}**")
+        st.markdown(f"🟢 {T('sensor_portal')} — {T('online')}")
+        status = sim.servers_status()
+        with st.expander(f"{T('ext_sensors')} ({sum(status.values())}/{len(status)})"):
+            for key, up in status.items():
+                mode, proto = key.split(":")
+                st.markdown(f"{'🟢' if up else '⚫'} {MODE_LABEL[mode]} · {proto.upper()} "
+                            f"`:{config.ports_for(mode)[proto]}` — {T('online') if up else T('offline')}")
+            live_runs = st.number_input(T("live_runs"), 2, 100, 8)
+            if st.button(T("run_live_sim"), width="stretch"):
+                if not all(status.values()):
+                    st.error(T("servers_down"))
+                else:
+                    bar = st.progress(0.0, text=T("sim_running"))
+                    sim.run_live(runs=int(live_runs), progress=lambda p: bar.progress(p, text=T("sim_running")))
+                    st.cache_data.clear()
+                    st.success(T("sim_done"))
+        st.caption(f"{T('llm_status')}: " + (T("llm_on") if config.OPENAI_API_KEY else T("llm_off")))
+
+        st.divider()
+        st.markdown(f"**{T('controls')}**")
+        bench_runs = st.number_input(T("benchmark_runs"), 20, 2000, 300, step=20)
+        if st.button(T("seed_benchmark"), width="stretch"):
+            bar = st.progress(0.0)
+            # replace=True: tugma qayta bosilsa ham natija ikki marta sanalmaydi (n va p o'zgarmaydi)
+            sim.run_benchmark(runs=int(bench_runs), seed=42, progress=bar.progress, replace=True)
+            st.cache_data.clear()
+            st.success(T("bench_done"))
+        with st.expander(T("reset_live")):
+            if st.button(T("reset_live"), width="stretch"):
+                get_db().delete_source("live")
+                st.session_state.pop("hp_session", None)
+                st.session_state.pop("portal_auth", None)
                 st.cache_data.clear()
-                st.success(T("sim_done"))
-    st.caption(f"{T('llm_status')}: " + (T("llm_on") if config.OPENAI_API_KEY else T("llm_off")))
-
-    st.divider()
-    st.markdown(f"**{T('controls')}**")
-    bench_runs = st.number_input(T("benchmark_runs"), 20, 2000, 300, step=20)
-    if st.button(T("seed_benchmark"), width="stretch"):
-        bar = st.progress(0.0)
-        # replace=True: tugma qayta bosilsa ham natija ikki marta sanalmaydi (n va p o'zgarmaydi)
-        sim.run_benchmark(runs=int(bench_runs), seed=42, progress=bar.progress, replace=True)
-        st.cache_data.clear()
-        st.success(T("bench_done"))
-    with st.expander(T("reset_live")):
-        if st.button(T("reset_live"), width="stretch"):
-            get_db().delete_source("live")
-            st.session_state.pop("hp_session", None)
-            st.session_state.pop("portal_auth", None)
+                st.success(T("reset_live_done"))
+        with st.expander(T("reset_db")):
+            if st.checkbox(T("confirm_reset")) and st.button(T("reset_db"), width="stretch"):
+                get_db().reset()
+                st.cache_data.clear()
+                st.cache_resource.clear()
+                st.success(T("reset_done"))
+        if st.button("🔄 " + T("refresh"), width="stretch"):
             st.cache_data.clear()
-            st.success(T("reset_live_done"))
-    with st.expander(T("reset_db")):
-        if st.checkbox(T("confirm_reset")) and st.button(T("reset_db"), width="stretch"):
-            get_db().reset()
-            st.cache_data.clear()
-            st.cache_resource.clear()
-            st.success(T("reset_done"))
-    if st.button("🔄 " + T("refresh"), width="stretch"):
-        st.cache_data.clear()
 
 
 # ==========================================================================
@@ -376,7 +390,7 @@ def kpi_card(col, label, value, sub=""):
                  f"<div class='s'>{sub}</div></div>", unsafe_allow_html=True)
 
 
-main_tabs = st.tabs([T("tab_portal"), T("tab_soc")])
+main_tabs = st.tabs([T("tab_portal"), T("tab_soc")]) if SOC_VIEW else [st.container()]
 
 # ==========================================================================
 #  1-BO'LIM. Nexora Logistics — korporativ portal
@@ -501,6 +515,10 @@ with main_tabs[0]:
 # ==========================================================================
 #  2-BO'LIM. SOC monitoring va tahlil markazi
 # ==========================================================================
+if not SOC_VIEW:          # oddiy havola: faqat korporativ portal, SOC paneli umuman yuklanmaydi
+    st.stop()
+
+
 def _stage_hits(rows):
     """Bitta sessiya hodisalaridan kill-chain bosqichlarini aniqlaydi: {bosqich: birinchi hodisa}."""
     hits = {}

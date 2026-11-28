@@ -171,6 +171,9 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 # LLM (ixtiyoriy) / optional LLM — kalit bo'lmasa offline deterministik rejim
 # --------------------------------------------------------------------------
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+
+# SOC paneliga kirish kaliti (Streamlit Cloud: Settings -> Secrets da SOC_ACCESS_KEY = "..." bilan almashtiring)
+SOC_ACCESS_KEY = os.environ.get("SOC_ACCESS_KEY", "nexora-soc-2026")
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
 LLM_TIMEOUT_SEC = 8
