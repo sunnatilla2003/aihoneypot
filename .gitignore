@@ -1,0 +1,9 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+data/*.db
+data/*.db-shm
+data/*.db-wal
+# honeypot'ning shaxsiy SSH kaliti: ommaga chiqarmang, birinchi ishga tushirishda avtomatik yaratiladi
+data/ssh_host_ed25519_key
