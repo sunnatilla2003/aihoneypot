@@ -1,7 +1,7 @@
 """
 core/ai_deception.py — aldash (deception) qatlami.
 
-  VirtualFileSystem  — xotiradagi soxta Ubuntu 22.04 fayl tizimi (canary fayllar bilan)
+  VirtualFileSystem  — xotiradagi virtual Ubuntu 22.04 fayl tizimi (canary fayllar bilan)
   ShellEmulator      — AI-Hybrid: HOLATLI terminal (cd, fayl yozish/o'qish, sudo, find, pipe, >)
   StaticShell        — Traditional: statik javoblar lug'ati, holat yo'q (taqqoslash uchun)
   LLMResponder       — noma'lum buyruqlarga OpenAI orqali javob (ixtiyoriy)
@@ -36,7 +36,7 @@ OS_RELEASE = ('PRETTY_NAME="Ubuntu 22.04.4 LTS"\nNAME="Ubuntu"\nVERSION_ID="22.0
               'VERSION="22.04.4 LTS (Jammy Jellyfish)"\nVERSION_CODENAME=jammy\nID=ubuntu\n'
               'ID_LIKE=debian\nHOME_URL="https://www.ubuntu.com/"\nUBUNTU_CODENAME=jammy\n')
 KERNEL = "5.15.0-91-generic"
-UNAME_A = (f"Linux {config.FAKE_HOSTNAME} {KERNEL} #101-Ubuntu SMP Tue Nov 14 13:30:08 UTC 2023 "
+UNAME_A = (f"Linux {config.SERVER_HOSTNAME} {KERNEL} #101-Ubuntu SMP Tue Nov 14 13:30:08 UTC 2023 "
            "x86_64 x86_64 x86_64 GNU/Linux")
 
 BINARIES = ["bash", "sh", "ls", "cat", "cp", "mv", "rm", "mkdir", "touch", "chmod", "chown", "grep",
@@ -102,8 +102,8 @@ class VirtualFileSystem:
           "admin:$6$9Fh2$Lx8pQ...truncated:19690:0:99999:7:::\n", mode="-rw-r-----")
         a("/etc/sudoers", "f", "root ALL=(ALL:ALL) ALL\n%sudo ALL=(ALL:ALL) ALL\n"
           "admin ALL=(root) NOPASSWD: /usr/bin/find, /usr/bin/vim\n", mode="-r--r-----")
-        a("/etc/hostname", "f", config.FAKE_HOSTNAME + "\n")
-        a("/etc/hosts", "f", f"127.0.0.1 localhost\n127.0.1.1 {config.FAKE_HOSTNAME}\n10.20.0.15 pg-primary\n")
+        a("/etc/hostname", "f", config.SERVER_HOSTNAME + "\n")
+        a("/etc/hosts", "f", f"127.0.0.1 localhost\n127.0.1.1 {config.SERVER_HOSTNAME}\n10.20.0.15 pg-primary\n")
         a("/etc/os-release", "f", OS_RELEASE)
         a("/etc/lsb-release", "f", "DISTRIB_ID=Ubuntu\nDISTRIB_RELEASE=22.04\nDISTRIB_CODENAME=jammy\n"
           'DISTRIB_DESCRIPTION="Ubuntu 22.04.4 LTS"\n')
@@ -211,7 +211,7 @@ class LLMResponder:
             return None                          # chegara: deterministik zaxira javob beradi
         self._recent.append(now)
         system = (f"You emulate the bash shell of an Ubuntu 22.04.4 LTS production server named "
-                  f"{config.FAKE_HOSTNAME} (company: {config.FAKE_COMPANY}, kernel {KERNEL}). "
+                  f"{config.SERVER_HOSTNAME} (company: {config.COMPANY_NAME}, kernel {KERNEL}). "
                   f"Current user: {user}. Current directory: {cwd}. Reply ONLY with the exact raw "
                   "terminal output of the command: no explanations, no markdown, no code fences. "
                   "If the program is not installed on a standard Ubuntu server, reply exactly as bash "
@@ -363,7 +363,7 @@ class ShellEmulator:
     def prompt(self):
         cwd = self.cwd.replace(self.home, "~", 1) if self.cwd.startswith(self.home) else self.cwd
         mark = "#" if self.user == "root" else "$"
-        return f"{self.user}@{config.FAKE_HOSTNAME}:{cwd}{mark} "
+        return f"{self.user}@{config.SERVER_HOSTNAME}:{cwd}{mark} "
 
     def motd(self):
         return (f"Welcome to Ubuntu 22.04.4 LTS (GNU/Linux {KERNEL} x86_64)\n\n"
@@ -740,7 +740,7 @@ class ShellEmulator:
         return f"uid={u['uid']}({self.user}) gid={u['uid']}({self.user}) groups={u['groups']}\n"
 
     def cmd_hostname(self, args, stdin):
-        return config.FAKE_HOSTNAME + "\n"
+        return config.SERVER_HOSTNAME + "\n"
 
     def cmd_uname(self, args, stdin):
         if "-a" in args:
@@ -954,10 +954,10 @@ class ShellEmulator:
         if args[0] == "-l":
             rules = SUDO_RULES.get(self.user)
             if not rules:
-                return f"Sorry, user {self.user} may not run sudo on {config.FAKE_HOSTNAME}.\n", False
-            return (f"Matching Defaults entries for {self.user} on {config.FAKE_HOSTNAME}:\n"
+                return f"Sorry, user {self.user} may not run sudo on {config.SERVER_HOSTNAME}.\n", False
+            return (f"Matching Defaults entries for {self.user} on {config.SERVER_HOSTNAME}:\n"
                     "    env_reset, mail_badpass,\n    secure_path=/usr/local/sbin\\:/usr/local/bin\\:/usr/sbin\\:/usr/bin\\:/sbin\\:/bin\n\n"
-                    f"User {self.user} may run the following commands on {config.FAKE_HOSTNAME}:\n"
+                    f"User {self.user} may run the following commands on {config.SERVER_HOSTNAME}:\n"
                     f"    (root) NOPASSWD: {', '.join(rules)}\n")
         rules = SUDO_RULES.get(self.user)
         if not rules:
@@ -966,7 +966,7 @@ class ShellEmulator:
         if f"/usr/bin/{prog}" not in rules:
             cmdline = " ".join([f"/usr/bin/{prog}"] + args[1:])
             return (f"[sudo] password for {self.user}: \nSorry, user {self.user} is not allowed to execute "
-                    f"'{cmdline}' as root on {config.FAKE_HOSTNAME}.\n"), False
+                    f"'{cmdline}' as root on {config.SERVER_HOSTNAME}.\n"), False
         if prog == "find":
             return self.cmd_find(args[1:], stdin, as_root=True)
         if prog == "vim":

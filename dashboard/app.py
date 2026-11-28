@@ -18,6 +18,7 @@ from datetime import datetime
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,42 +31,140 @@ from core.engine import HoneypotEngine  # noqa: E402
 from core.web_honeypot import IT_NOTES_FILE, VIP_FILE, WebPortal, sql_error_text, vip_clients_rows  # noqa: E402
 from simulator import attack_generator as sim  # noqa: E402
 
-st.set_page_config(page_title="Nexora Logistics · SOC Platform", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title="Nexora Logistics — Enterprise Security & SOC Platform", page_icon="🛡️", layout="wide")
 
 DISPLAY_TZ = "Asia/Tashkent"
-MODE_COLORS = {config.MODE_TRADITIONAL: "#f2a93b", config.MODE_HYBRID: "#4f8cff"}
-SEV_COLORS = {"info": "#5b6578", "low": "#3fa7d6", "medium": "#f2c14e", "high": "#f28c38",
-              "critical": "#e5484d"}
+MODE_COLORS = {config.MODE_TRADITIONAL: "#f59e0b", config.MODE_HYBRID: "#38bdf8"}
+SEV_COLORS = {"info": "#64748b", "low": "#38bdf8", "medium": "#facc15", "high": "#fb923c",
+              "critical": "#ef4444"}
 SEV_ORDER = ["info", "low", "medium", "high", "critical"]
-TEMPLATE = "plotly_dark"
+_tpl = go.layout.Template(pio.templates["plotly_dark"])
+_tpl.layout.paper_bgcolor = "rgba(0,0,0,0)"
+_tpl.layout.plot_bgcolor = "rgba(15,23,42,0.35)"
+_tpl.layout.font = dict(family="Inter, system-ui, sans-serif", color="#e2e8f0")
+pio.templates["nexora_dark"] = _tpl
+TEMPLATE = "nexora_dark"
 RECON_TYPES = {"sqli", "xss", "lfi", "rce", "scanner", "brute_force"}
 DISCOVERY_TYPES = {"discovery", "privesc", "credential_dump"}
 INTERNAL_PATHS = ("/portal", "/backup", "/clients", "/it-notes")
 
 st.markdown("""
 <style>
-.block-container{padding-top:1.2rem}
-.kpi{background:#141a26;border:1px solid #232c3d;border-radius:12px;padding:14px 16px}
-.kpi .v{font-size:1.9rem;font-weight:700;line-height:1.1}
-.kpi .l{color:#8a96b0;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
-.kpi .s{color:#8a96b0;font-size:.8rem;margin-top:4px}
-.nx-head{background:linear-gradient(90deg,#0d3b66,#145a8d);border-radius:12px;padding:18px 24px;margin-bottom:14px}
-.nx-head .b{font-size:1.65rem;font-weight:700;color:#fff}
-.nx-head .t{color:#cfe3ff;font-size:.98rem;margin-top:2px}
-.nx-head .n{color:#9fc4ee;font-size:.85rem;margin-top:10px;letter-spacing:.02em}
-.nx-hero{background:#141a26;border:1px solid #232c3d;border-radius:12px;padding:18px 22px;margin-bottom:12px}
-.nx-hero h3{margin:0 0 6px 0}
-.nx-ops{background:#0f2b1f;border:1px solid #1f5c40;border-radius:12px;padding:14px 20px;margin-bottom:10px}
-.kc{display:flex;gap:10px;align-items:stretch;margin:6px 0 14px 0}
-.kc .st{flex:1;border-radius:12px;padding:14px 14px;border:1px solid}
-.kc .ok{background:#0f2b1f;border-color:#1f7a4d}
-.kc .hit{background:#3a1114;border-color:#e5484d;box-shadow:0 0 18px rgba(229,72,77,.45)}
-.kc .num{font-size:.78rem;color:#8a96b0;text-transform:uppercase;letter-spacing:.05em}
-.kc .name{font-weight:700;font-size:1.0rem;margin:4px 0 8px 0}
-.kc .meta{font-size:.85rem;color:#c9d2e3}
-.kc .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.kc .ok .dot{background:#2fbf71}.kc .hit .dot{background:#e5484d}
-.kc .arrow{align-self:center;color:#5b6578;font-size:1.4rem}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+:root{--bg0:#060913;--bg1:#0f172a;--glass:rgba(15,23,42,.58);--glass2:rgba(30,41,59,.42);--line:rgba(56,189,248,.16);
+--line2:rgba(148,163,184,.18);--neon:#38bdf8;--neon2:#818cf8;--txt:#e2e8f0;--mut:#94a3b8;--crit:#ef4444;--ok:#22c55e}
+html,body,.stApp,[data-testid="stMarkdownContainer"],button,input,textarea,select{font-family:'Inter',system-ui,sans-serif}
+code,pre,.mono{font-family:'JetBrains Mono',ui-monospace,monospace!important}
+.stApp{color:var(--txt);background:
+ radial-gradient(1100px 520px at 8% -8%,rgba(56,189,248,.11),transparent 60%),
+ radial-gradient(900px 480px at 100% 0%,rgba(129,140,248,.10),transparent 60%),
+ linear-gradient(165deg,#060913 0%,#0a1020 50%,#0f172a 100%) fixed}
+.stApp p,.stApp li,.stApp label,.stApp h1,.stApp h2,.stApp h3,.stApp h4,.stApp span{color:inherit}
+[data-testid="stHeader"]{background:transparent}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#070b16 0%,#0b1324 100%);border-right:1px solid var(--line)}
+[data-testid="stSidebar"] *{color:var(--txt)}
+.block-container{padding-top:1.4rem;max-width:1480px}
+h1,h2,h3,h4{letter-spacing:-.01em}
+/* tablar */
+.stTabs [data-baseweb="tab-list"]{gap:6px;border-bottom:1px solid var(--line)}
+.stTabs [data-baseweb="tab"]{background:var(--glass2);border:1px solid var(--line2);border-bottom:none;
+ border-radius:10px 10px 0 0;padding:8px 16px;color:var(--mut)}
+.stTabs [aria-selected="true"]{background:linear-gradient(180deg,rgba(56,189,248,.18),rgba(15,23,42,.6));
+ color:#fff!important;border-color:rgba(56,189,248,.45)}
+.stTabs [data-baseweb="tab-highlight"]{background:var(--neon);box-shadow:0 0 12px var(--neon)}
+/* shishasimon kartochkalar */
+[data-testid="stForm"],[data-testid="stMetric"],[data-testid="stExpander"] details,.glass{
+ background:var(--glass);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(10px);
+ -webkit-backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(2,6,23,.45)}
+[data-testid="stMetric"]{padding:14px 18px}
+[data-testid="stMetricValue"]{color:#fff;font-weight:700}
+[data-testid="stMetricLabel"] p{color:var(--mut);text-transform:uppercase;font-size:.74rem;letter-spacing:.06em}
+[data-testid="stForm"]{padding:18px 20px}
+input,textarea,[data-baseweb="input"],[data-baseweb="select"]>div{background:rgba(2,6,23,.55)!important;
+ color:var(--txt)!important;border-color:var(--line2)!important;border-radius:10px!important}
+input:focus{box-shadow:0 0 0 2px rgba(56,189,248,.35)!important}
+.stButton>button,.stDownloadButton>button,[data-testid="stFormSubmitButton"]>button{border-radius:10px;
+ border:1px solid var(--line2);background:var(--glass2);color:var(--txt);font-weight:600;transition:all .15s}
+.stButton>button:hover,.stDownloadButton>button:hover{border-color:var(--neon);color:#fff;box-shadow:0 0 14px rgba(56,189,248,.35)}
+button[kind="primary"],button[kind="primaryFormSubmit"]{background:linear-gradient(90deg,#0ea5e9,#6366f1)!important;
+ border:none!important;color:#fff!important;box-shadow:0 0 18px rgba(56,189,248,.35)}
+[data-testid="stDataFrame"]{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+[data-testid="stCode"] pre,.stCode pre{background:rgba(2,6,23,.75)!important;border:1px solid var(--line2);border-radius:12px}
+[data-testid="stAlert"]{border-radius:12px;backdrop-filter:blur(6px)}
+hr{border-color:var(--line)!important}
+/* KPI */
+.kpi{background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:14px 18px;
+ backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(2,6,23,.45)}
+.kpi .v{font-size:1.9rem;font-weight:800;line-height:1.1;color:#fff}
+.kpi .l{color:var(--mut);font-size:.74rem;text-transform:uppercase;letter-spacing:.07em}
+.kpi .s{color:var(--mut);font-size:.8rem;margin-top:4px}
+.kpi.crit .v{color:#f87171;text-shadow:0 0 14px rgba(239,68,68,.6)}
+.kpi.neon .v{color:var(--neon);text-shadow:0 0 14px rgba(56,189,248,.45)}
+/* portal */
+.nx-head{position:relative;overflow:hidden;border-radius:18px;padding:22px 26px;margin-bottom:16px;
+ background:linear-gradient(120deg,rgba(14,165,233,.22),rgba(99,102,241,.20) 55%,rgba(15,23,42,.65));
+ border:1px solid rgba(56,189,248,.35);box-shadow:0 0 40px rgba(56,189,248,.12)}
+.nx-head .b{font-size:1.75rem;font-weight:800;color:#fff;letter-spacing:-.02em}
+.nx-head .t{color:#bae6fd;font-size:.98rem;margin-top:2px}
+.nx-head .n{color:#93c5fd;font-size:.85rem;margin-top:12px;letter-spacing:.03em}
+.nx-hero{background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:20px 24px;margin-bottom:14px;
+ backdrop-filter:blur(10px)}
+.nx-hero h3{margin:0 0 6px 0;color:#fff}
+.nx-ops{background:linear-gradient(90deg,rgba(34,197,94,.16),rgba(15,23,42,.6));border:1px solid rgba(34,197,94,.4);
+ border-radius:14px;padding:14px 20px;margin-bottom:10px}
+.ship{background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:8px}
+.ship .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.ship .id{font-family:'JetBrains Mono',monospace;font-weight:700;color:#fff;font-size:1.05rem}
+.ship .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+.ship .k{color:var(--mut);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em}
+.ship .v{color:var(--txt);font-size:.93rem}
+.bar{height:6px;border-radius:6px;background:rgba(148,163,184,.18);margin:12px 0 2px 0;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#0ea5e9,#22c55e);box-shadow:0 0 10px rgba(56,189,248,.6)}
+/* nishonlar */
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.72rem;font-weight:700;letter-spacing:.06em;
+ text-transform:uppercase;border:1px solid}
+.b-ok{color:#86efac;border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.12)}
+.b-info{color:#93c5fd;border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.12)}
+.b-warn{color:#fcd34d;border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.12)}
+.b-crit{color:#fecaca;border-color:rgba(239,68,68,.7);background:rgba(239,68,68,.2)}
+/* SOC */
+.soc-hero{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+ background:var(--glass);border:1px solid var(--line);border-radius:18px;padding:18px 22px;margin-bottom:14px;
+ backdrop-filter:blur(10px)}
+.soc-hero .t{font-size:1.6rem;font-weight:800;color:#fff;letter-spacing:-.02em}
+.soc-hero .s{color:var(--mut);font-size:.9rem;margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-weight:700;font-size:.85rem;border:1px solid}
+.pill.ok{color:#86efac;border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.1)}
+.pill.hit{color:#fecaca;border-color:#ef4444;background:rgba(239,68,68,.18);animation:glow 1.4s ease-in-out infinite}
+.pill i{width:9px;height:9px;border-radius:50%;background:currentColor;display:inline-block}
+.pill.hit i{animation:blink 1s steps(2,start) infinite}
+.sec{font-weight:700;font-size:1.05rem;color:#fff;margin:6px 0 10px 0;letter-spacing:.01em}
+.sec .neon{color:var(--neon)}
+.kc{display:flex;gap:10px;align-items:stretch;margin:6px 0 14px 0;flex-wrap:wrap}
+.kc .st{flex:1 1 200px;border-radius:16px;padding:14px 16px;border:1px solid;transition:all .3s}
+.kc .idle{background:rgba(30,41,59,.40);border-color:rgba(148,163,184,.22)}
+.kc .idle .name{color:#cbd5e1}
+.kc .hit{background:linear-gradient(160deg,rgba(153,27,27,.55),rgba(69,10,10,.65));border-color:#ef4444;
+ animation:glow 1.6s ease-in-out infinite}
+.kc .num{display:flex;justify-content:space-between;align-items:center;font-size:.72rem;color:var(--mut);
+ text-transform:uppercase;letter-spacing:.08em}
+.kc .tag{font-family:'JetBrains Mono',monospace;font-size:.72rem;color:#93c5fd}
+.kc .hit .tag{color:#fecaca}
+.kc .name{font-weight:700;font-size:1rem;margin:6px 0 8px 0;color:#fff}
+.kc .meta{font-size:.84rem;color:#cbd5e1}
+.kc .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.kc .idle .dot{background:#64748b}
+.kc .hit .dot{background:#ef4444;box-shadow:0 0 10px #ef4444;animation:blink 1s steps(2,start) infinite}
+.kc .arrow{align-self:center;color:#475569;font-size:1.3rem}
+.kc .arrow.on{color:#ef4444;text-shadow:0 0 10px rgba(239,68,68,.8)}
+@media (max-width:900px){.kc .arrow{display:none}.ship .grid{grid-template-columns:1fr}}
+.crit-banner{display:flex;align-items:center;gap:14px;border:1px solid #ef4444;border-radius:16px;padding:14px 18px;
+ margin:4px 0 14px 0;background:linear-gradient(90deg,rgba(239,68,68,.30),rgba(127,29,29,.35) 60%,rgba(15,23,42,.6));
+ color:#fee2e2;font-weight:700;animation:glow 1.3s ease-in-out infinite}
+.crit-banner .ic{font-size:1.5rem;animation:blink 1s steps(2,start) infinite}
+.crit-banner .sub{font-weight:500;color:#fecaca;font-size:.85rem;margin-top:2px}
+@keyframes glow{0%,100%{box-shadow:0 0 0 rgba(239,68,68,0)}50%{box-shadow:0 0 26px rgba(239,68,68,.6)}}
+@keyframes blink{to{visibility:hidden}}
 </style>""", unsafe_allow_html=True)
 
 # ==========================================================================
@@ -140,6 +239,22 @@ def portal_call(method, path, query=None, form=None):
     status, _ctype, body, extra = portal.handle(s, method, path, dict(query or {}), dict(form or {}), "",
                                                 headers)
     return status, body, extra
+
+
+def shipment_card(tid):
+    """Yuk reestridagi yozuv uchun HTML kartochka."""
+    sh = config.SHIPMENTS[tid]
+    badge = "b-ok" if sh["progress"] >= 1 else ("b-warn" if sh["progress"] < 0.5 else "b-info")
+    route = sh["route"] if lang == "uz" else sh["route_en"]
+    fields = [(T("trk_route"), route), (T("trk_location"), sh["location"][lang]),
+              (T("trk_cargo"), sh["cargo"][lang]), (T("trk_vehicle"), sh["vehicle"]),
+              (T("trk_weight"), sh["weight"]), (T("trk_eta"), sh["eta"])]
+    cells = "".join(f"<div><div class='k'>{html.escape(k)}</div><div class='v'>{html.escape(v)}</div></div>"
+                    for k, v in fields)
+    return (f"<div class='ship'><div class='hd'><span class='id'>📦 {html.escape(tid)}</span>"
+            f"<span class='badge {badge}'>{html.escape(sh['status'][lang])}</span></div>"
+            f"<div class='grid'>{cells}</div><div class='bar'><i style='width:{int(sh['progress'] * 100)}%'></i>"
+            f"</div></div>")
 
 
 def _safe_inline(text):
@@ -233,8 +348,8 @@ def load_creds(src):
 
 @st.cache_data(ttl=5)
 def load_eval(src):
-    # Benchmark: faqat eng so'nggi batch (eski bazada bir nechta benchmark qolgan bo'lsa ham
-    # panel dissertatsiyadagi bitta tajribani ko'rsatadi). Jonli: barcha batchlar birga.
+    # Benchmark: faqat eng so'nggi batch (bazada bir nechta benchmark qolgan bo'lsa ham
+    # panel bitta nazorat qilinadigan tajribani ko'rsatadi). Jonli: barcha batchlar birga.
     batch = evaluator.latest_batch("benchmark") if src == "benchmark" else None
     return evaluator.evaluate(src, batch_id=batch)
 
@@ -290,16 +405,22 @@ with main_tabs[0]:
                     st.session_state["track_result"] = ("empty", "")
                 else:
                     code, _body, _ = portal_call("GET", "/track", {"id": tid})
-                    st.session_state["track_result"] = ("error" if code == 500 else "ok", tid)
+                    if code == 500:
+                        st.session_state["track_result"] = ("error", tid)
+                    elif tid.strip().upper() in config.SHIPMENTS:
+                        st.session_state["track_result"] = ("ok", tid.strip().upper())
+                    else:
+                        st.session_state["track_result"] = ("missing", tid)
             kind, value = st.session_state.get("track_result", (None, ""))
             if kind == "empty":
                 st.info(T("track_empty"))
             elif kind == "error":
                 st.error(T("db_error"))
                 st.code(sql_error_text(value), language="text", wrap_lines=True)
+            elif kind == "missing":
+                st.warning(T("track_notfound").replace("**{tid}**", _safe_inline(value)))
             elif kind == "ok":
-                st.success(T("track_found").replace("**{tid}**", _safe_inline(value)))
-                st.caption(T("track_route"))
+                st.markdown(shipment_card(value), unsafe_allow_html=True)
 
         with right:
             st.subheader(T("login_title"))
@@ -419,71 +540,116 @@ def _fmt_time(ts):
     return pd.Timestamp(ts, unit="s", tz="UTC").tz_convert(DISPLAY_TZ).strftime("%H:%M:%S")
 
 
-def _sev_style(value):
-    color = SEV_COLORS.get(value)
-    return f"background-color:{color};color:#0b0f17;font-weight:700" if color else ""
+STAGE_TAGS = {1: "T1190", 2: "T1078", 3: "Discovery", 4: "T1005 / T1552.001"}
+
+
+def _feed_frame(rows):
+    """Jurnal jadvali: eng yangi hodisa eng yuqorida; vaqt, IP, payload, MITRE va xavf darajasi birinchi."""
+    return pd.DataFrame([{
+        T("col_time"): pd.Timestamp(r["ts"], unit="s", tz="UTC").tz_convert(DISPLAY_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        T("col_ip"): r["src_ip"],
+        T("col_payload"): _readable_payload(r["payload"]),
+        T("col_mitre"): r["mitre_id"] or "—",
+        T("col_severity"): (r["severity"] or "").upper(),
+        T("col_technique"): r["mitre_name"] or "—",
+        T("col_proto"): (r["protocol"] or "").upper(),
+        T("col_event"): r["event_type"],
+    } for r in reversed(rows)])
+
+
+def _sev_upper_style(value):
+    color = SEV_COLORS.get(str(value).lower())
+    if not color:
+        return ""
+    glow = ";box-shadow:0 0 10px #ef4444" if str(value).lower() == "critical" else ""
+    return f"background-color:{color};color:#060913;font-weight:800{glow}"
 
 
 with main_tabs[1]:
-    st.title("🛡️ " + T("app_title"))
-    st.caption(T("app_subtitle"))
-
     @st.fragment(run_every=3)
     def live_soc():
         db = get_db()
         last = db.fetch("SELECT session_id FROM attack_logs WHERE source='live' AND severity!='info' "
                         "ORDER BY id DESC LIMIT 1")
-        st.markdown(f"#### 🔴 {T('killchain_title')}")
-        rows, sid = [], None
+        rows = []
         if last:
-            sid = last[0]["session_id"]
-            rows = db.fetch("SELECT * FROM attack_logs WHERE session_id=? ORDER BY id", (sid,))
+            rows = db.fetch("SELECT * FROM attack_logs WHERE session_id=? ORDER BY id", (last[0]["session_id"],))
         hits = _stage_hits(rows)
+        totals = db.fetch("SELECT COUNT(*) AS n, COALESCE(SUM(severity='critical'),0) AS c, "
+                          "COALESCE(SUM(is_canary_triggered),0) AS k FROM attack_logs "
+                          "WHERE source='live' AND severity!='info'")[0]
+
+        active = bool(hits)
+        pill = (f"<span class='pill hit'><i></i>{html.escape(T('soc_status_hit'))}</span>" if active else
+                f"<span class='pill ok'><i></i>{html.escape(T('soc_status_ok'))}</span>")
+        st.markdown(f"<div class='soc-hero'><div><div class='t'>🛡️ {html.escape(T('app_title'))}</div>"
+                    f"<div class='s'>{html.escape(T('app_subtitle'))}</div></div>{pill}</div>",
+                    unsafe_allow_html=True)
+
+        k = st.columns(4)
+        kpi_card(k[0], T("m_events"), f"{int(totals['n']):,}", T("source_live"))
+        k[1].markdown(f"<div class='kpi crit'><div class='l'>{T('m_critical')}</div>"
+                      f"<div class='v'>{int(totals['c']):,}</div><div class='s'>severity = CRITICAL</div></div>",
+                      unsafe_allow_html=True)
+        k[2].markdown(f"<div class='kpi crit'><div class='l'>{T('m_canary')}</div>"
+                      f"<div class='v'>{int(totals['k']):,}</div><div class='s'>T1005 · T1552.001</div></div>",
+                      unsafe_allow_html=True)
+        k[3].markdown(f"<div class='kpi neon'><div class='l'>{T('m_stage')}</div>"
+                      f"<div class='v'>{max(hits) if hits else 0} / 4</div><div class='s'>Kill-Chain</div></div>",
+                      unsafe_allow_html=True)
+        st.write("")
+
+        st.markdown(f"<div class='sec'><span class='neon'>◉</span> {html.escape(T('killchain_title'))}</div>",
+                    unsafe_allow_html=True)
         names = [T("kc_stage1"), T("kc_stage2"), T("kc_stage3"), T("kc_stage4")]
         parts = []
         for i, name in enumerate(names, start=1):
             r = hits.get(i)
+            tag = html.escape(STAGE_TAGS[i])
             if r:
                 if r["mitre_id"]:
                     detail = (f"{html.escape(r['mitre_id'])} &nbsp;·&nbsp; "
-                              f"{html.escape((r['severity'] or '').upper())}")
+                              f"<span class='badge b-crit'>{html.escape((r['severity'] or '').upper())}</span>")
                 else:                                     # ichki sahifaga kirish: yo'lni ko'rsatamiz
                     detail = html.escape(_readable_payload(r["payload"]).split(" ")[-1][:40])
                 meta = f"⏱ {_fmt_time(r['ts'])} &nbsp;·&nbsp; {detail}"
-                parts.append(f"<div class='st hit'><div class='num'><span class='dot'></span>{i}</div>"
+                parts.append(f"<div class='st hit'><div class='num'><span><span class='dot'></span>{i} · "
+                             f"{html.escape(T('kc_active'))}</span><span class='tag'>{tag}</span></div>"
                              f"<div class='name'>{html.escape(name)}</div><div class='meta'>{meta}</div></div>")
             else:
-                parts.append(f"<div class='st ok'><div class='num'><span class='dot'></span>{i}</div>"
-                             f"<div class='name'>{html.escape(name)}</div>"
-                             f"<div class='meta'>{html.escape(T('kc_waiting'))}…</div></div>")
+                parts.append(f"<div class='st idle'><div class='num'><span><span class='dot'></span>{i}</span>"
+                             f"<span class='tag'>{tag}</span></div><div class='name'>{html.escape(name)}</div>"
+                             f"<div class='meta'>{html.escape(T('kc_idle'))}</div></div>")
             if i < 4:
-                parts.append("<div class='arrow'>➔</div>")
+                parts.append(f"<div class='arrow{' on' if r else ''}'>➔</div>")
         st.markdown(f"<div class='kc'>{''.join(parts)}</div>", unsafe_allow_html=True)
 
         if not rows:
             st.info(T("kc_none"))
             return
         if 4 in hits:
-            r = hits[4]
-            st.error("🚨 " + T("kc_alert").format(name=_canary_name(r["payload"] or ""),
-                                                  mitre=r["mitre_id"] or ""))
+            r = [x for x in rows if x["is_canary_triggered"]][-1]      # eng so'nggi canary signali
+            st.markdown(
+                f"<div class='crit-banner'><span class='ic'>🚨</span><div>"
+                f"{html.escape(T('kc_alert').format(name=_canary_name(r['payload'] or ''), mitre=r['mitre_id'] or ''))}"
+                f"<div class='sub'>{html.escape(r['src_ip'])} · {_fmt_time(r['ts'])} · CANARY · CRITICAL</div>"
+                f"</div></div>", unsafe_allow_html=True)
         first = rows[0]
         st.caption(f"{T('kc_session')}: {first['src_ip']} · {first['protocol'].upper()} · "
                    f"{_fmt_time(first['ts'])}–{_fmt_time(rows[-1]['ts'])} · {len(rows)} {T('kc_events')}")
 
-        st.markdown(f"**{T('live_feed')}**")
-        feed = pd.DataFrame([{
-            T("col_time"): _fmt_time(r["ts"]),
-            T("col_ip"): r["src_ip"],
-            T("col_proto"): (r["protocol"] or "").upper(),
-            T("col_event"): r["event_type"],
-            T("col_payload"): _readable_payload(r["payload"]),
-            T("col_mitre"): r["mitre_id"] or "—",
-            T("col_technique"): r["mitre_name"] or "—",
-            T("col_severity"): r["severity"],
-        } for r in reversed(rows)])
-        st.dataframe(feed.style.map(_sev_style, subset=[T("col_severity")]), width="stretch",
-                     hide_index=True, height=min(420, 38 + 35 * len(feed)))
+        feed = _feed_frame(rows)
+        h1, h2, h3 = st.columns([4, 1, 1])
+        h1.markdown(f"<div class='sec'><span class='neon'>◉</span> {html.escape(T('live_feed'))}</div>",
+                    unsafe_allow_html=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        h2.download_button(T("feed_csv"), csv_safe(feed).to_csv(index=False).encode("utf-8-sig"),
+                           f"soc_events_{stamp}.csv", "text/csv", width="stretch", key="feed_csv")
+        h3.download_button(T("feed_json"),
+                           json.dumps(feed.to_dict(orient="records"), ensure_ascii=False, indent=2).encode("utf-8"),
+                           f"soc_events_{stamp}.json", "application/json", width="stretch", key="feed_json")
+        st.dataframe(feed.style.map(_sev_upper_style, subset=[T("col_severity")]), width="stretch",
+                     hide_index=True, height=min(440, 38 + 35 * len(feed)))
 
     live_soc()
 

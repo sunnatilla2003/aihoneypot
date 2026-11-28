@@ -36,13 +36,13 @@ def ports_for(mode):
 
 
 # --------------------------------------------------------------------------
-# Tuzoq serverning tashqi ko'rinishi / Decoy server identity
+# Server va tashkilot identifikatori / Server & organization identity
 # --------------------------------------------------------------------------
-FAKE_HOSTNAME = "nx-prod-db01"
-FAKE_COMPANY = "Nexora Logistics"
+SERVER_HOSTNAME = "nx-prod-db01"
+COMPANY_NAME = "Nexora Logistics"
 SSH_BANNER = "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6"
 
-# Honeypot qabul qiladigan (ataylab zaif) login/parollar.
+# Sensor qabul qiladigan (ataylab zaif) login/parollar.
 # (login, parol) -> foydalanuvchi turi
 ACCEPTED_CREDENTIALS = {
     ("root", "root"): "root",
@@ -61,7 +61,7 @@ WEB_ACCEPTED_CREDENTIALS = {("admin", "admin123"), ("manager", "Nexora2026!")}
 #
 # Yangi fayllar benchmark ssenariylari murojaat qilmaydigan kataloglarda
 # (/srv/finance, /opt/it-docs) joylashgan: 300 ssenariyli tajriba natijalari o'zgarmaydi.
-# Ichidagi barcha parol, kalit va karta ma'lumotlari ishlamaydigan, o'ylab topilgan qiymatlar.
+# Ichidagi parol, kalit va karta rekvizitlari hech qanday real tizim yoki hisobga ulanmagan.
 # --------------------------------------------------------------------------
 _VIP_CLIENTS_CSV = (
     "client_id,company,contact,contract_no,contract_value_usd,payment_card,swift,iban_masked,valid_until\n"
@@ -96,7 +96,37 @@ _IT_ADMIN_NOTES = (
     "\n"
     "3) Finance export share: /srv/finance (VIP contracts, payment data)\n"
     "   Access only via Operations Control Panel -> VIP Clients.\n"
+    "\n"
+    "4) Backup schedule (nx-bkp-01, 10.20.0.15)\n"
+    "   Job                  When            Target                         Retention\n"
+    "   pg_dump nexora_prod  daily 02:30     /srv/backup/db/                14 days\n"
+    "   /srv/finance rsync   daily 03:15     nx-bkp-01:/vault/finance/      30 days\n"
+    "   full VM snapshot     Sun   04:00     nx-bkp-01:/vault/snapshots/    8 weeks\n"
+    "   offsite copy (S3)    1st of month    s3://nx-archive-tash/          12 months\n"
+    "   Restore test: every 2nd Friday, owner: infra on-call.\n"
 )
+
+# --------------------------------------------------------------------------
+# Yuklar reestri (portal "Yukni kuzatish" qidiruvi) / Shipment registry
+# --------------------------------------------------------------------------
+SHIPMENTS = {
+    "NX-402": {"status": {"uz": "Yo'lda", "en": "In transit"}, "progress": 0.62,
+               "route": "Toshkent → Olmaota", "route_en": "Tashkent → Almaty",
+               "location": {"uz": "Qordoy chegara posti (KZ)", "en": "Korday border post (KZ)"},
+               "vehicle": "NX-TR-118", "weight": "18,4 t", "cargo": {"uz": "Paxta tolasi", "en": "Cotton fiber"},
+               "eta": "2026-12-01"},
+    "NX-819": {"status": {"uz": "Bojxona rasmiylashtiruvida", "en": "Customs clearance"}, "progress": 0.35,
+               "route": "Samarqand → Mersin (TR)", "route_en": "Samarkand → Mersin (TR)",
+               "location": {"uz": "Olot bojxona terminali", "en": "Olot customs terminal"},
+               "vehicle": "NX-TR-204", "weight": "22,1 t", "cargo": {"uz": "Quritilgan meva", "en": "Dried fruit"},
+               "eta": "2026-12-06"},
+    "NX-905": {"status": {"uz": "Yetkazildi", "en": "Delivered"}, "progress": 1.0,
+               "route": "Toshkent → Moskva", "route_en": "Tashkent → Moscow",
+               "location": {"uz": "Qabul qilindi: Moskva, Podolsk ombori", "en": "Received: Moscow, Podolsk warehouse"},
+               "vehicle": "NX-TR-077", "weight": "16,8 t", "cargo": {"uz": "Avtomobil ehtiyot qismlari",
+                                                                     "en": "Auto components"},
+               "eta": "2026-11-24"},
+}
 
 CANARY_FILES = {
     "prod_db_credentials.env": {
@@ -164,8 +194,9 @@ MTTD_TAU_MS = 60_000       # MTTD balli: exp(-MTTD / tau)
 # --------------------------------------------------------------------------
 TRANSLATIONS = {
     "uz": {
-        "app_title": "AI-Adaptiv Gibrid Honeypot — SOC paneli",
-        "app_subtitle": "Tahdidlarni aniqlash va honeypot samaradorligini ilmiy baholash tizimi",
+        "app_title": "SOC Xavfsizlik va Tahdidlar Monitoringi",
+        "app_subtitle": "Nexora Logistics — Enterprise Security & SOC Platform  ·  "
+                        "AI-Adaptiv Gibrid Honeypot sensorlari asosida",
         "language": "Til",
         "data_source": "Ma'lumot manbai",
         "source_all": "Hammasi",
@@ -258,7 +289,7 @@ TRANSLATIONS = {
         "recent_events": "So'nggi hodisalar (har 5 soniyada yangilanadi)",
         # ---- Bosh bo'limlar
         "tab_portal": "🌐 Nexora Logistics — Korporativ Portal",
-        "tab_soc": "🛡️ SOC Monitoring va Tahlil Markazi",
+        "tab_soc": "🛡️ SOC Xavfsizlik va Tahdidlar Monitoringi",
         "sensor_portal": "Korporativ portal sensori",
         "ext_sensors": "SSH/HTTP sensorlari",
         # ---- Korporativ portal
@@ -271,16 +302,24 @@ TRANSLATIONS = {
         "portal_stat1": "Faol yuklar",
         "portal_stat2": "Omborlar",
         "portal_stat3": "Mijozlar",
-        "track_title": "📦 Yukni kuzatish",
+        "track_title": "📦 Yuk holatini tekshirish",
         "track_label": "Tracking ID",
-        "track_placeholder": "Masalan: NX-402",
+        "track_placeholder": "Masalan: NX-402, NX-819, NX-905",
         "track_button": "Kuzatish",
         "track_empty": "Tracking ID raqamini kiriting.",
         "track_found": "Yuk **{tid}** — yo'lda. Joriy joylashuv: Toshkent markaziy terminali. "
                        "Taxminiy yetkazish: 2 kun.",
         "track_route": "Yo'nalish: Toshkent → Olmaota  ·  Transport: NX-TR-118  ·  Og'irligi: 18,4 t",
         "db_error": "Ma'lumotlar bazasi xatosi",
-        "login_title": "🔐 Xodimlar portali (Staff Login)",
+        "track_notfound": "**{tid}** raqamli yuk topilmadi. Raqamni tekshirib, qayta urinib ko'ring.",
+        "trk_status": "Holat",
+        "trk_route": "Yo'nalish",
+        "trk_location": "Joriy joylashuv",
+        "trk_vehicle": "Transport",
+        "trk_weight": "Og'irligi",
+        "trk_cargo": "Yuk turi",
+        "trk_eta": "Yetkazish sanasi",
+        "login_title": "🔐 Xodimlar uchun kirish (Staff Portal)",
         "login_user": "Login",
         "login_pass": "Parol",
         "login_button": "Kirish",
@@ -305,15 +344,25 @@ TRANSLATIONS = {
         "notes_download": "Faylni yuklab olish",
         "file_ready": "Fayl tayyor: {name}",
         # ---- SOC: jonli kuzatuv
-        "killchain_title": "Jonli hujum yo'li — Live Attack Kill-Chain Tracker",
-        "kc_stage1": "Razvedka / SQL Probe",
-        "kc_stage2": "Ruxsatsiz kirish / Auth Bypass",
-        "kc_stage3": "Ichki tizimni o'rganish",
-        "kc_stage4": "Maxfiy faylga qo'l cho'zish / CANARY TRIGGERED",
+        "killchain_title": "Real-vaqt Hujum Zanjiri — Live Kill-Chain Monitor",
+        "kc_stage1": "Tashqi razvedka / SQL Probe",
+        "kc_stage2": "Ruxsatsiz autentifikatsiya",
+        "kc_stage3": "Ichki resurslarni ko'zdan kechirish",
+        "kc_stage4": "Maxfiy faylga murojaat / CANARY ALERT",
+        "kc_idle": "faol emas",
+        "kc_active": "FAOL",
+        "feed_csv": "⬇ Jurnal (CSV)",
+        "feed_json": "⬇ Jurnal (JSON)",
+        "soc_status_ok": "Tahdid aniqlanmagan",
+        "soc_status_hit": "Faol hujum kuzatilmoqda",
+        "m_events": "Hodisalar",
+        "m_critical": "Kritik",
+        "m_canary": "Canary signallari",
+        "m_stage": "Zanjir bosqichi",
         "kc_waiting": "kuzatilmoqda",
         "kc_session": "Kuzatilayotgan manba",
         "kc_events": "ta hodisa",
-        "kc_none": "Hozircha jonli hujum qayd etilmagan. Korporativ portal bo'limida harakat qiling.",
+        "kc_none": "Hozircha faol hujum qayd etilmagan. Sensorlar kuzatuv rejimida.",
         "kc_alert": "KRITIK: maxfiy faylga murojaat qilindi — {name} ({mitre})",
         "live_feed": "Jonli hodisalar oqimi (har 3 soniyada yangilanadi)",
         "col_time": "Vaqt",
@@ -329,8 +378,9 @@ TRANSLATIONS = {
         "reset_live_done": "Jonli hodisalar tozalandi",
     },
     "en": {
-        "app_title": "AI-Adaptive Hybrid Honeypot — SOC Dashboard",
-        "app_subtitle": "Threat detection and scientific honeypot effectiveness evaluation system",
+        "app_title": "SOC Security & Threat Monitoring",
+        "app_subtitle": "Nexora Logistics — Enterprise Security & SOC Platform  ·  "
+                        "powered by AI-Adaptive Hybrid Honeypot sensors",
         "language": "Language",
         "data_source": "Data source",
         "source_all": "All",
@@ -423,7 +473,7 @@ TRANSLATIONS = {
         "recent_events": "Recent events (refreshes every 5 seconds)",
         # ---- Main sections
         "tab_portal": "🌐 Nexora Logistics — Corporate Portal",
-        "tab_soc": "🛡️ SOC Monitoring & Analysis Center",
+        "tab_soc": "🛡️ SOC Security & Threat Monitoring",
         "sensor_portal": "Corporate portal sensor",
         "ext_sensors": "SSH/HTTP sensors",
         # ---- Corporate portal
@@ -436,16 +486,24 @@ TRANSLATIONS = {
         "portal_stat1": "Active shipments",
         "portal_stat2": "Warehouses",
         "portal_stat3": "Clients",
-        "track_title": "📦 Shipment tracking",
+        "track_title": "📦 Shipment status lookup",
         "track_label": "Tracking ID",
-        "track_placeholder": "e.g. NX-402",
+        "track_placeholder": "e.g. NX-402, NX-819, NX-905",
         "track_button": "Track",
         "track_empty": "Enter a tracking ID.",
         "track_found": "Shipment **{tid}** — in transit. Current location: Tashkent central terminal. "
                        "Estimated delivery: 2 days.",
         "track_route": "Route: Tashkent → Almaty  ·  Vehicle: NX-TR-118  ·  Weight: 18.4 t",
         "db_error": "Database error",
-        "login_title": "🔐 Staff portal (Staff Login)",
+        "track_notfound": "Shipment **{tid}** was not found. Check the number and try again.",
+        "trk_status": "Status",
+        "trk_route": "Route",
+        "trk_location": "Current location",
+        "trk_vehicle": "Vehicle",
+        "trk_weight": "Weight",
+        "trk_cargo": "Cargo",
+        "trk_eta": "Delivery date",
+        "login_title": "🔐 Staff sign-in (Staff Portal)",
         "login_user": "Username",
         "login_pass": "Password",
         "login_button": "Sign in",
@@ -470,15 +528,25 @@ TRANSLATIONS = {
         "notes_download": "Download file",
         "file_ready": "File ready: {name}",
         # ---- SOC: live tracking
-        "killchain_title": "Live Attack Kill-Chain Tracker",
-        "kc_stage1": "Reconnaissance / SQL Probe",
-        "kc_stage2": "Unauthorized access / Auth Bypass",
-        "kc_stage3": "Internal discovery",
-        "kc_stage4": "Sensitive file access / CANARY TRIGGERED",
+        "killchain_title": "Live Kill-Chain Monitor",
+        "kc_stage1": "External recon / SQL Probe",
+        "kc_stage2": "Unauthorized authentication",
+        "kc_stage3": "Internal resource discovery",
+        "kc_stage4": "Sensitive file access / CANARY ALERT",
+        "kc_idle": "idle",
+        "kc_active": "ACTIVE",
+        "feed_csv": "⬇ Log (CSV)",
+        "feed_json": "⬇ Log (JSON)",
+        "soc_status_ok": "No active threat",
+        "soc_status_hit": "Active attack in progress",
+        "m_events": "Events",
+        "m_critical": "Critical",
+        "m_canary": "Canary alerts",
+        "m_stage": "Kill-chain stage",
         "kc_waiting": "watching",
         "kc_session": "Tracked source",
         "kc_events": "events",
-        "kc_none": "No live attack recorded yet. Interact with the corporate portal section.",
+        "kc_none": "No active attack recorded yet. Sensors are in monitoring mode.",
         "kc_alert": "CRITICAL: sensitive file accessed — {name} ({mitre})",
         "live_feed": "Live event stream (refreshes every 3 seconds)",
         "col_time": "Time",

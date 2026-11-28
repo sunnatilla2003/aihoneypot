@@ -44,8 +44,8 @@ pre{background:#f7f9fc;border:1px solid #e3e7ee;padding:14px;white-space:pre-wra
 
 def _page(title, body):
     return (f"<!doctype html><html><head><meta charset='utf-8'><title>{html.escape(title)} — "
-            f"{config.FAKE_COMPANY}</title><style>{_CSS}</style></head><body><header>"
-            f"<b>{config.FAKE_COMPANY}</b><a href='/'>Home</a><a href='/track'>Tracking</a>"
+            f"{config.COMPANY_NAME}</title><style>{_CSS}</style></head><body><header>"
+            f"<b>{config.COMPANY_NAME}</b><a href='/'>Home</a><a href='/track'>Tracking</a>"
             f"<a href='/search'>Search</a><a href='/login'>Staff portal</a></header>"
             f"<main>{body}</main></body></html>")
 
@@ -219,6 +219,10 @@ class WebPortal:
         if route == "/it-notes":
             if not s.auth_success:
                 return 302, "text/html", "", {"Location": "/login"}
+            if query.get("download"):
+                self.engine.record_canary(s, IT_NOTES_FILE, "download", "GET /it-notes?download=1")
+                return 200, "text/plain", config.CANARY_FILES[IT_NOTES_FILE]["content"], {
+                    "Content-Disposition": f"attachment; filename={IT_NOTES_FILE}"}
             self.engine.record_canary(s, IT_NOTES_FILE, "read", "GET /it-notes")
             return 200, "text/html", _page("IT notes", (
                 "<div class='card'><h2>IT department notes</h2>"
@@ -231,6 +235,15 @@ class WebPortal:
             if "sqli" in kinds:
                 frag = html.escape(tid[-30:])
                 return 500, "text/html", _page("Tracking", _SQL_ERROR.format(frag=frag)), {}
+            ship = config.SHIPMENTS.get(tid.strip().upper())
+            if ship:
+                body = (f"<div class='card'><h2>Shipment {html.escape(tid.strip().upper())}</h2><table>"
+                        f"<tr><th>Status</th><td>{ship['status']['en']}</td></tr>"
+                        f"<tr><th>Route</th><td>{ship['route_en']}</td></tr>"
+                        f"<tr><th>Location</th><td>{ship['location']['en']}</td></tr>"
+                        f"<tr><th>Vehicle</th><td>{ship['vehicle']}</td></tr>"
+                        f"<tr><th>ETA</th><td>{ship['eta']}</td></tr></table></div>")
+                return 200, "text/html", _page("Tracking", body), {}
             body = (f"<div class='card'><h2>Shipment {html.escape(tid)}</h2><p>Status: In transit — "
                     "Tashkent hub</p></div>") if tid else (
                 "<div class='card'><form><input name='id' placeholder='Tracking number'>"
