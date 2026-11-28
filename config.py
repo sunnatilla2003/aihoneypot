@@ -570,3 +570,4 @@ TRANSLATIONS = {
 def t(key, lang="uz"):
     """Tarjima: t('alerts', 'en') -> 'Alerts'."""
     return TRANSLATIONS.get(lang, TRANSLATIONS["en"]).get(key, key)
+    SOC_ACCESS_KEY = "nexora-soc-2026"
