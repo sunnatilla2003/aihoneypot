@@ -1,11 +1,11 @@
 """
-core/web_honeypot.py — FastAPI asosidagi "Nexora Logistics" korporativ portali (tuzoq veb-sensor).
+core/web_honeypot.py — FastAPI asosidagi "Alvora Universiteti" moliya portali (tuzoq veb-sensor).
 
   WebPortal   — tarmoqdan mustaqil mantiq (benchmark, FastAPI va Streamlit portali shuni ishlatadi)
   create_app  — FastAPI ilovasi (jonli rejim)
 
 AI-Hybrid portal moslashuvchan aldaydi: SQL xatosini "ko'rsatadi", SQLi bilan login'ni
-"o'tkazib yuboradi", ichki kabinetda zaxira nusxalar, VIP mijozlar va IT eslatmalarini
+"o'tkazib yuboradi", ichki kabinetda zaxira nusxalar, talabalar to'lovlari va IT eslatmalarini
 taklif qiladi — hujumchi chuqurroq kirsin va har bir qadami MITRE ATT&CK bo'yicha yozib olinsin.
 Traditional portal — oddiy statik login sahifasi.
 """
@@ -28,7 +28,7 @@ COOKIE = "NXSESSID"
 MAX_BODY_BYTES = 64 * 1024        # internetdagi skanerlar katta tanali so'rov bilan xotirani to'ldirmasin
 PRUNE_EVERY = 500                 # har 500 ta yangi sessiyada eskirganlarini xotiradan tozalaymiz
 
-VIP_FILE = "vip_clients_cards_2026.csv"
+VIP_FILE = "student_payments_cards_2026.csv"
 IT_NOTES_FILE = "it_admin_secret_notes.txt"
 INTERNAL_ROUTES = ("/portal", "/backup", "/clients", "/it-notes")
 
@@ -45,7 +45,7 @@ pre{background:#f7f9fc;border:1px solid #e3e7ee;padding:14px;white-space:pre-wra
 def _page(title, body):
     return (f"<!doctype html><html><head><meta charset='utf-8'><title>{html.escape(title)} — "
             f"{config.COMPANY_NAME}</title><style>{_CSS}</style></head><body><header>"
-            f"<b>{config.COMPANY_NAME}</b><a href='/'>Home</a><a href='/track'>Tracking</a>"
+            f"<b>{config.COMPANY_NAME}</b><a href='/'>Home</a><a href='/track'>Contracts</a>"
             f"<a href='/search'>Search</a><a href='/login'>Staff portal</a></header>"
             f"<main>{body}</main></body></html>")
 
@@ -68,7 +68,7 @@ def sql_error_text(fragment):
 
 
 def vip_clients_rows():
-    """VIP mijozlar jadvali (canary CSV faylidan o'qiladi)."""
+    """Talabalar to'lovlari jadvali (canary CSV faylidan o'qiladi)."""
     return list(csv.DictReader(io.StringIO(config.CANARY_FILES[VIP_FILE]["content"])))
 
 
@@ -148,9 +148,9 @@ class WebPortal:
             return 200, "text/plain", "OK", {}
         if route in ("/", "/index.html"):
             return 200, "text/html", _page("Home", (
-                "<div class='card'><h1>Reliable freight across Central Asia</h1><p>Nexora Logistics "
-                "operates 140+ trucks and 6 bonded warehouses. Track your shipment or contact our "
-                "dispatch team 24/7.</p></div>")), {}
+                "<div class='card'><h1>Tuition payments — fast and transparent</h1><p>Alvora University "
+                "Finance &amp; Accounting Office. Check your contract status with your student ID or "
+                "contact the accounting office, building 2, room 104.</p></div>")), {}
         if route == "/robots.txt":
             return 200, "text/plain", "User-agent: *\nDisallow: /portal\nDisallow: /backup\n", {}
         if route == "/login":
@@ -172,9 +172,9 @@ class WebPortal:
                 return 302, "text/html", "", {"Location": "/login"}
             return 200, "text/html", _page("Portal", (
                 "<div class='card'><h2>Operations portal</h2><ul><li><a href='/backup'>Backup manager</a>"
-                "</li><li><a href='/clients'>VIP clients &amp; payments</a></li>"
+                "</li><li><a href='/clients'>Student payments &amp; contracts</a></li>"
                 "<li><a href='/it-notes'>IT department notes</a></li>"
-                "<li><a href='/track'>Shipment tracking</a></li><li><a href='/api/ping?host=10.20.0.15'>"
+                "<li><a href='/track'>Contract status</a></li><li><a href='/api/ping?host=10.20.0.15'>"
                 "Network diagnostics</a></li></ul></div>")), {}
         if route == "/backup":
             if not s.auth_success:
@@ -203,12 +203,12 @@ class WebPortal:
             if not s.auth_success:
                 return 302, "text/html", "", {"Location": "/login"}
             rows = "".join(
-                f"<tr><td>{html.escape(r['client_id'])}</td><td>{html.escape(r['company'])}</td>"
-                f"<td>{html.escape(r['contract_no'])}</td><td>${int(r['contract_value_usd']):,}</td>"
+                f"<tr><td>{html.escape(r['student_id'])}</td><td>{html.escape(r['full_name'])}</td>"
+                f"<td>{html.escape(r['contract_no'])}</td><td>{int(r['contract_uzs']):,} UZS</td>"
                 f"<td>{html.escape(r['payment_card'])}</td></tr>" for r in vip_clients_rows())
-            return 200, "text/html", _page("VIP clients", (
-                "<div class='card'><h2>VIP clients &amp; payments</h2><table><tr><th>ID</th><th>Company</th>"
-                f"<th>Contract</th><th>Value</th><th>Card</th></tr>{rows}</table>"
+            return 200, "text/html", _page("Student payments", (
+                "<div class='card'><h2>Student payments &amp; contracts</h2><table><tr><th>ID</th><th>Student</th>"
+                f"<th>Contract</th><th>Amount</th><th>Card</th></tr>{rows}</table>"
                 "<p><a href='/clients/export'>Export (CSV)</a></p></div>")), {}
         if route == "/clients/export":
             if not s.auth_success:
@@ -235,18 +235,18 @@ class WebPortal:
             if "sqli" in kinds:
                 frag = html.escape(tid[-30:])
                 return 500, "text/html", _page("Tracking", _SQL_ERROR.format(frag=frag)), {}
-            ship = config.SHIPMENTS.get(tid.strip().upper())
-            if ship:
-                body = (f"<div class='card'><h2>Shipment {html.escape(tid.strip().upper())}</h2><table>"
-                        f"<tr><th>Status</th><td>{ship['status']['en']}</td></tr>"
-                        f"<tr><th>Route</th><td>{ship['route_en']}</td></tr>"
-                        f"<tr><th>Location</th><td>{ship['location']['en']}</td></tr>"
-                        f"<tr><th>Vehicle</th><td>{ship['vehicle']}</td></tr>"
-                        f"<tr><th>ETA</th><td>{ship['eta']}</td></tr></table></div>")
+            stu = config.STUDENTS.get(tid.strip().upper())
+            if stu:
+                body = (f"<div class='card'><h2>Student {html.escape(tid.strip().upper())}</h2><table>"
+                        f"<tr><th>Name</th><td>{stu['name']}</td></tr>"
+                        f"<tr><th>Faculty</th><td>{stu['faculty']['en']}</td></tr>"
+                        f"<tr><th>Contract</th><td>{stu['contract']:,} UZS</td></tr>"
+                        f"<tr><th>Paid</th><td>{stu['paid']:,} UZS</td></tr>"
+                        f"<tr><th>Deadline</th><td>{stu['due']}</td></tr></table></div>")
                 return 200, "text/html", _page("Tracking", body), {}
-            body = (f"<div class='card'><h2>Shipment {html.escape(tid)}</h2><p>Status: In transit — "
-                    "Tashkent hub</p></div>") if tid else (
-                "<div class='card'><form><input name='id' placeholder='Tracking number'>"
+            body = (f"<div class='card'><h2>Student {html.escape(tid)}</h2><p>Status: contract record is "
+                    "being updated</p></div>") if tid else (
+                "<div class='card'><form><input name='id' placeholder='Student ID'>"
                 "<button>Track</button></form></div>")
             return 200, "text/html", _page("Tracking", body), {}
         if route == "/search":

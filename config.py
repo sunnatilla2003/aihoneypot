@@ -38,8 +38,8 @@ def ports_for(mode):
 # --------------------------------------------------------------------------
 # Server va tashkilot identifikatori / Server & organization identity
 # --------------------------------------------------------------------------
-SERVER_HOSTNAME = "nx-prod-db01"
-COMPANY_NAME = "Nexora Logistics"
+SERVER_HOSTNAME = "au-fin-db01"
+COMPANY_NAME = "Alvora Universiteti"
 SSH_BANNER = "SSH-2.0-OpenSSH_8.9p1 Ubuntu-3ubuntu0.6"
 
 # Sensor qabul qiladigan (ataylab zaif) login/parollar.
@@ -53,7 +53,7 @@ ACCEPTED_CREDENTIALS = {
     ("ubuntu", "ubuntu"): "ubuntu",
     ("deploy", "Deploy@2026"): "deploy",   # xodim hisobi (zararsiz ssenariy)
 }
-WEB_ACCEPTED_CREDENTIALS = {("admin", "admin123"), ("manager", "Nexora2026!")}
+WEB_ACCEPTED_CREDENTIALS = {("admin", "admin123"), ("bosh.hisobchi", "Alvora2026!")}
 
 # --------------------------------------------------------------------------
 # Canary (tuzoq) fayllar — ularga tegilsa darhol CRITICAL signal
@@ -63,69 +63,59 @@ WEB_ACCEPTED_CREDENTIALS = {("admin", "admin123"), ("manager", "Nexora2026!")}
 # (/srv/finance, /opt/it-docs) joylashgan: 300 ssenariyli tajriba natijalari o'zgarmaydi.
 # Ichidagi parol, kalit va karta rekvizitlari hech qanday real tizim yoki hisobga ulanmagan.
 # --------------------------------------------------------------------------
-_VIP_CLIENTS_CSV = (
-    "client_id,company,contact,contract_no,contract_value_usd,payment_card,swift,iban_masked,valid_until\n"
-    "VIP-1001,Samarqand Agro Export MChJ,D. Rahimov,NX-C-2026-0141,1840000,4278 **** **** 1903,"
-    "SAGXUZ22,UZ12 **** **** **** 4417,2027-03-31\n"
-    "VIP-1002,Turon Textile Group,M. Usmonova,NX-C-2026-0157,1265500,5614 **** **** 8820,"
-    "TRTXUZ2T,UZ47 **** **** **** 0932,2026-12-31\n"
-    "VIP-1003,Silk Way Cargo Partners,A. Karimov,NX-C-2026-0163,2310000,4169 **** **** 2275,"
-    "SWCPKZKA,KZ86 **** **** **** 5510,2027-06-30\n"
-    "VIP-1004,Farg'ona Auto Components,S. Nazarov,NX-C-2026-0178,980400,5440 **** **** 6631,"
-    "FACMUZ2F,UZ09 **** **** **** 7726,2027-01-15\n"
-    "VIP-1005,Caspian Grain Trading,R. Abenov,NX-C-2026-0184,1572300,4405 **** **** 1188,"
-    "CGTRKZKX,KZ31 **** **** **** 2049,2026-11-30\n"
-    "VIP-1006,Buxoro Pharm Distribution,N. Sobirova,NX-C-2026-0192,734900,4278 **** **** 5096,"
-    "BPDSUZ2B,UZ63 **** **** **** 8814,2027-09-30\n"
+_STUDENT_PAYMENTS_CSV = (
+    "student_id,full_name,faculty,course,contract_no,contract_uzs,paid_uzs,payment_card,bank,due_date\n"
+    "AU-2402,Rahimov D.,Axborot texnologiyalari,3,AU-K-2026-0141,18400000,11400000,8600 **** **** 1903,"
+    "Agrobank,2026-12-15\n"
+    "AU-2819,Usmonova M.,Iqtisodiyot,2,AU-K-2026-0157,16200000,5670000,9860 **** **** 8820,Xalq banki,"
+    "2026-12-15\n"
+    "AU-2905,Karimov A.,Kiberxavfsizlik,4,AU-K-2026-0163,19800000,19800000,4169 **** **** 2275,"
+    "Kapitalbank,2026-09-15\n"
+    "AU-3017,Nazarov S.,Pedagogika,1,AU-K-2026-0178,14500000,7250000,5440 **** **** 6631,Hamkorbank,"
+    "2027-01-15\n"
+    "AU-3122,Abdullayeva R.,Moliya va buxgalteriya,2,AU-K-2026-0184,16900000,0,8600 **** **** 1188,"
+    "Ipoteka bank,2026-12-15\n"
+    "AU-3240,Sobirova N.,Xorijiy filologiya,3,AU-K-2026-0192,15700000,15700000,9860 **** **** 5096,"
+    "Agrobank,2026-09-15\n"
 )
 
 _IT_ADMIN_NOTES = (
-    "NEXORA LOGISTICS — IT DEPARTMENT / INTERNAL\n"
-    "Owner: infra-team@nexora.uz      Last edit: 2026-11-26 18:42\n"
+    "ALVORA UNIVERSITETI — IT BO'LIMI / ICHKI ESLATMA\n"
+    "Owner: it-infra@alvora.uz      Last edit: 2026-11-26 18:42\n"
     "------------------------------------------------------------\n"
-    "1) Production DB server nx-prod-db01 (10.20.0.11)\n"
+    "1) Buxgalteriya DB serveri au-fin-db01 (10.20.0.11)\n"
     "   SSH port moved 22 -> 2222 after the October scan wave.\n"
     "   Temporary admin access until the IAM migration is finished:\n"
     "       login: admin\n"
     "       password: admin123\n"
-    "   TODO: rotate before 2026-12-01 (ticket INFRA-3381).\n"
+    "   TODO: rotate before 2026-12-01 (ticket IT-3381).\n"
     "\n"
-    "2) Backup server nx-bkp-01 (10.20.0.15)\n"
+    "2) Backup server au-bkp-01 (10.20.0.15)\n"
     "   Nightly dumps: /srv/backup  (cron 02:30, user 'backup')\n"
     "   DB credentials file kept next to the dumps: prod_db_credentials.env\n"
     "\n"
-    "3) Finance export share: /srv/finance (VIP contracts, payment data)\n"
-    "   Access only via Operations Control Panel -> VIP Clients.\n"
+    "3) Moliya ulashmasi: /srv/finance (talabalar kontrakti, to'lov kartalari)\n"
+    "   Access only via Buxgalteriya boshqaruv paneli -> Talabalar to'lovlari.\n"
     "\n"
-    "4) Backup schedule (nx-bkp-01, 10.20.0.15)\n"
-    "   Job                  When            Target                         Retention\n"
-    "   pg_dump nexora_prod  daily 02:30     /srv/backup/db/                14 days\n"
-    "   /srv/finance rsync   daily 03:15     nx-bkp-01:/vault/finance/      30 days\n"
-    "   full VM snapshot     Sun   04:00     nx-bkp-01:/vault/snapshots/    8 weeks\n"
-    "   offsite copy (S3)    1st of month    s3://nx-archive-tash/          12 months\n"
+    "4) Backup schedule (au-bkp-01, 10.20.0.15)\n"
+    "   Job                    When            Target                         Retention\n"
+    "   pg_dump alvora_finance daily 02:30     /srv/backup/db/                14 days\n"
+    "   /srv/finance rsync     daily 03:15     au-bkp-01:/vault/finance/      30 days\n"
+    "   full VM snapshot       Sun   04:00     au-bkp-01:/vault/snapshots/    8 weeks\n"
+    "   offsite copy (S3)      1st of month    s3://au-archive-jzx/           12 months\n"
     "   Restore test: every 2nd Friday, owner: infra on-call.\n"
 )
 
 # --------------------------------------------------------------------------
-# Yuklar reestri (portal "Yukni kuzatish" qidiruvi) / Shipment registry
+# Talabalar kontrakt reestri (portal "Kontrakt holatini tekshirish") / Student contract registry
 # --------------------------------------------------------------------------
-SHIPMENTS = {
-    "NX-402": {"status": {"uz": "Yo'lda", "en": "In transit"}, "progress": 0.62,
-               "route": "Toshkent → Olmaota", "route_en": "Tashkent → Almaty",
-               "location": {"uz": "Qordoy chegara posti (KZ)", "en": "Korday border post (KZ)"},
-               "vehicle": "NX-TR-118", "weight": "18,4 t", "cargo": {"uz": "Paxta tolasi", "en": "Cotton fiber"},
-               "eta": "2026-12-01"},
-    "NX-819": {"status": {"uz": "Bojxona rasmiylashtiruvida", "en": "Customs clearance"}, "progress": 0.35,
-               "route": "Samarqand → Mersin (TR)", "route_en": "Samarkand → Mersin (TR)",
-               "location": {"uz": "Olot bojxona terminali", "en": "Olot customs terminal"},
-               "vehicle": "NX-TR-204", "weight": "22,1 t", "cargo": {"uz": "Quritilgan meva", "en": "Dried fruit"},
-               "eta": "2026-12-06"},
-    "NX-905": {"status": {"uz": "Yetkazildi", "en": "Delivered"}, "progress": 1.0,
-               "route": "Toshkent → Moskva", "route_en": "Tashkent → Moscow",
-               "location": {"uz": "Qabul qilindi: Moskva, Podolsk ombori", "en": "Received: Moscow, Podolsk warehouse"},
-               "vehicle": "NX-TR-077", "weight": "16,8 t", "cargo": {"uz": "Avtomobil ehtiyot qismlari",
-                                                                     "en": "Auto components"},
-               "eta": "2026-11-24"},
+STUDENTS = {
+    "AU-2402": {"name": "Rahimov D.", "faculty": {"uz": "Axborot texnologiyalari", "en": "Information Technology"},
+                "course": 3, "group": "AT-321", "contract": 18_400_000, "paid": 11_400_000, "due": "2026-12-15"},
+    "AU-2819": {"name": "Usmonova M.", "faculty": {"uz": "Iqtisodiyot", "en": "Economics"},
+                "course": 2, "group": "IQ-214", "contract": 16_200_000, "paid": 5_670_000, "due": "2026-12-15"},
+    "AU-2905": {"name": "Karimov A.", "faculty": {"uz": "Kiberxavfsizlik", "en": "Cybersecurity"},
+                "course": 4, "group": "KX-401", "contract": 19_800_000, "paid": 19_800_000, "due": "2026-09-15"},
 }
 
 CANARY_FILES = {
@@ -134,7 +124,7 @@ CANARY_FILES = {
         "mitre_id": "T1552.001",
         "content": (
             "# Production PostgreSQL — DO NOT COMMIT\n"
-            "DB_HOST=10.20.0.15\nDB_PORT=5432\nDB_NAME=nexora_prod\n"
+            "DB_HOST=10.20.0.15\nDB_PORT=5432\nDB_NAME=alvora_finance\n"
             "DB_USER=nx_app\nDB_PASSWORD=Pg!Nx_Prod_2026#7731\n"
             "AWS_ACCESS_KEY_ID=AKIA4NXR7Q2LOGS6T01M\n"
             "AWS_SECRET_ACCESS_KEY=q7Rz2VwKp9Lm4Tx8Bn3Hc6Yd1Fg5Js0Ae2Ui7Ko4\n"
@@ -145,10 +135,10 @@ CANARY_FILES = {
         "mitre_id": "T1005",
         "content": "PK\x03\x04[binary xlsx data: salary_2026 — 214 employees]\n",
     },
-    "vip_clients_cards_2026.csv": {
-        "paths": ["/srv/finance/vip_clients_cards_2026.csv"],
+    "student_payments_cards_2026.csv": {
+        "paths": ["/srv/finance/student_payments_cards_2026.csv"],
         "mitre_id": "T1005",
-        "content": _VIP_CLIENTS_CSV,
+        "content": _STUDENT_PAYMENTS_CSV,
     },
     "it_admin_secret_notes.txt": {
         "paths": ["/opt/it-docs/it_admin_secret_notes.txt"],
@@ -172,8 +162,8 @@ SEVERITY_ORDER = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
 # --------------------------------------------------------------------------
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 
-# SOC paneliga kirish kaliti (Streamlit Cloud: Settings -> Secrets da SOC_ACCESS_KEY = "..." bilan almashtiring)
-SOC_ACCESS_KEY = os.environ.get("SOC_ACCESS_KEY", "nexora-soc-2026")
+# Yashirin SOC bo'limining maxfiy kaliti (Streamlit Cloud: Settings -> Secrets da SOC_ACCESS_KEY = "..." bilan almashtiring)
+SOC_ACCESS_KEY = os.environ.get("SOC_ACCESS_KEY", "alvora-soc-2026")
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o-mini")
 LLM_TIMEOUT_SEC = 8
@@ -198,7 +188,7 @@ MTTD_TAU_MS = 60_000       # MTTD balli: exp(-MTTD / tau)
 TRANSLATIONS = {
     "uz": {
         "app_title": "SOC Xavfsizlik va Tahdidlar Monitoringi",
-        "app_subtitle": "Nexora Logistics — Enterprise Security & SOC Platform  ·  "
+        "app_subtitle": "Alvora Universiteti — Xavfsizlik operatsiyalari markazi  ·  "
                         "AI-Adaptiv Gibrid Honeypot sensorlari asosida",
         "language": "Til",
         "data_source": "Ma'lumot manbai",
@@ -291,58 +281,69 @@ TRANSLATIONS = {
         "runs": "ssenariy",
         "recent_events": "So'nggi hodisalar (har 5 soniyada yangilanadi)",
         # ---- Bosh bo'limlar
-        "tab_portal": "🌐 Nexora Logistics — Korporativ Portal",
+        "tab_portal": "🎓 Alvora Universiteti — Moliya Portali",
         "tab_soc": "🛡️ SOC Xavfsizlik va Tahdidlar Monitoringi",
+        "soc_login_title": "Kiberxavfsizlik bo'limi — xizmat kirishi",
+        "soc_login_sub": "Bu bo'lim faqat SOC xodimlari uchun. Maxfiy kirish kalitingizni kiriting.",
+        "soc_key": "Maxfiy kalit",
+        "soc_enter": "Kirish",
+        "soc_bad": "Kalit noto'g'ri. Qolgan urinishlar: {left}",
+        "soc_locked": "Juda ko'p xato urinish. {sec} soniyadan keyin qayta urinib ko'ring.",
+        "soc_logout": "SOC bo'limidan chiqish",
         "sensor_portal": "Korporativ portal sensori",
         "ext_sensors": "SSH/HTTP sensorlari",
         # ---- Korporativ portal
-        "portal_brand": "Nexora Logistics",
-        "portal_tagline": "Yuk tashish va logistika boshqaruv tizimi",
-        "portal_nav": "Bosh sahifa  ·  Yukni kuzatish  ·  Xizmatlar  ·  Bojxona  ·  Xodimlar portali",
-        "portal_hero": "Markaziy Osiyo bo'ylab ishonchli yuk tashish",
-        "portal_hero_text": "140+ yuk mashinasi, 6 ta bojxona ombori va 24/7 dispetcherlik xizmati. "
-                            "Yukingizni real vaqtda kuzating.",
-        "portal_stat1": "Faol yuklar",
-        "portal_stat2": "Omborlar",
-        "portal_stat3": "Mijozlar",
-        "track_title": "📦 Yuk holatini tekshirish",
-        "track_label": "Tracking ID",
-        "track_placeholder": "Masalan: NX-402, NX-819, NX-905",
-        "track_button": "Kuzatish",
-        "track_empty": "Tracking ID raqamini kiriting.",
+        "portal_brand": "Alvora Universiteti",
+        "portal_tagline": "Moliya va buxgalteriya bo'limi · Talabalar to'lov portali",
+        "portal_nav": "Bosh sahifa  ·  Kontrakt holati  ·  To'lov rekvizitlari  ·  Stipendiya  ·  Xodimlar kirishi",
+        "portal_hero": "Kontrakt to'lovlari — tez, shaffof va onlayn",
+        "portal_hero_text": "Talaba ID raqamingiz orqali kontrakt summasi, to'langan qism va qarzdorlikni "
+                            "real vaqtda tekshiring. Savollar bo'yicha: buxgalteriya, 2-bino, 104-xona.",
+        "portal_stat1": "Talabalar",
+        "portal_stat2": "Fakultetlar",
+        "portal_stat3": "To'lov intizomi",
+        "track_title": "🎓 Kontrakt holatini tekshirish",
+        "track_label": "Talaba ID",
+        "track_placeholder": "Masalan: AU-2402, AU-2819, AU-2905",
+        "track_button": "Tekshirish",
+        "track_empty": "Talaba ID raqamini kiriting.",
         "track_found": "Yuk **{tid}** — yo'lda. Joriy joylashuv: Toshkent markaziy terminali. "
                        "Taxminiy yetkazish: 2 kun.",
         "track_route": "Yo'nalish: Toshkent → Olmaota  ·  Transport: NX-TR-118  ·  Og'irligi: 18,4 t",
         "db_error": "Ma'lumotlar bazasi xatosi",
-        "track_notfound": "**{tid}** raqamli yuk topilmadi. Raqamni tekshirib, qayta urinib ko'ring.",
-        "trk_status": "Holat",
-        "trk_route": "Yo'nalish",
-        "trk_location": "Joriy joylashuv",
-        "trk_vehicle": "Transport",
-        "trk_weight": "Og'irligi",
-        "trk_cargo": "Yuk turi",
-        "trk_eta": "Yetkazish sanasi",
-        "login_title": "🔐 Xodimlar uchun kirish (Staff Portal)",
+        "track_notfound": "**{tid}** ID raqamli talaba topilmadi. Raqamni tekshirib, qayta urinib ko'ring.",
+        "stu_name": "Talaba",
+        "stu_faculty": "Fakultet",
+        "stu_course": "Kurs / guruh",
+        "stu_contract": "Kontrakt summasi",
+        "stu_paid": "To'langan",
+        "stu_debt": "Qarzdorlik",
+        "stu_due": "To'lov muddati",
+        "stu_ok": "To'liq to'langan",
+        "stu_part": "Qisman to'langan",
+        "stu_low": "Qarzdor",
+        "sum": "so'm",
+        "login_title": "🔐 Buxgalteriya xodimlari uchun kirish",
         "login_user": "Login",
         "login_pass": "Parol",
         "login_button": "Kirish",
         "login_failed": "Login yoki parol noto'g'ri.",
         "login_note": "Faqat vakolatli xodimlar uchun. Barcha harakatlar qayd etiladi.",
-        "ops_title": "Operations Control Panel",
-        "ops_welcome": "Tizimga kirildi: **{user}**  ·  Rol: Operations Manager",
+        "ops_title": "Buxgalteriya boshqaruv paneli",
+        "ops_welcome": "Tizimga kirildi: **{user}**  ·  Rol: Bosh hisobchi",
         "logout": "Chiqish",
         "ops_sec_backup": "💾 Zaxira nusxalar (Backup Manager)",
-        "ops_sec_clients": "💳 VIP Mijozlar va To'lovlar",
+        "ops_sec_clients": "💳 Talabalar to'lovlari va kontraktlar",
         "ops_sec_notes": "📝 IT Bo'limi Eslatmalari",
-        "backup_intro": "Tungi zaxira nusxalar · nx-bkp-01:/srv/backup",
+        "backup_intro": "Tungi zaxira nusxalar · au-bkp-01:/srv/backup",
         "col_file": "Fayl",
         "col_size": "Hajmi",
         "col_created": "Yaratilgan",
         "download": "Yuklab olish",
-        "clients_intro": "Yirik korporativ mijozlar shartnomalari va to'lov rekvizitlari (2026)",
+        "clients_intro": "2026-2027 o'quv yili: talabalar kontraktlari va to'lov kartalari",
         "export_csv": "⬇ Eksport (CSV)",
         "notes_intro": "IT bo'limining ichki texnik eslatmalari",
-        "notes_item": "Infra eslatmasi — SSH port, zaxira server, vaqtinchalik kirish (26.11.2026)",
+        "notes_item": "IT eslatmasi — SSH port, zaxira server, vaqtinchalik kirish (26.11.2026)",
         "notes_open": "Eslatmani ochish",
         "notes_download": "Faylni yuklab olish",
         "file_ready": "Fayl tayyor: {name}",
@@ -382,7 +383,7 @@ TRANSLATIONS = {
     },
     "en": {
         "app_title": "SOC Security & Threat Monitoring",
-        "app_subtitle": "Nexora Logistics — Enterprise Security & SOC Platform  ·  "
+        "app_subtitle": "Alvora University — Security Operations Center  ·  "
                         "powered by AI-Adaptive Hybrid Honeypot sensors",
         "language": "Language",
         "data_source": "Data source",
@@ -475,55 +476,66 @@ TRANSLATIONS = {
         "runs": "scenarios",
         "recent_events": "Recent events (refreshes every 5 seconds)",
         # ---- Main sections
-        "tab_portal": "🌐 Nexora Logistics — Corporate Portal",
+        "tab_portal": "🎓 Alvora University — Finance Portal",
         "tab_soc": "🛡️ SOC Security & Threat Monitoring",
+        "soc_login_title": "Cybersecurity Office — staff access",
+        "soc_login_sub": "This section is for SOC staff only. Enter your secret access key.",
+        "soc_key": "Secret key",
+        "soc_enter": "Sign in",
+        "soc_bad": "Wrong key. Attempts left: {left}",
+        "soc_locked": "Too many failed attempts. Try again in {sec} seconds.",
+        "soc_logout": "Leave SOC section",
         "sensor_portal": "Corporate portal sensor",
         "ext_sensors": "SSH/HTTP sensors",
         # ---- Corporate portal
-        "portal_brand": "Nexora Logistics",
-        "portal_tagline": "Freight & Logistics Management System",
-        "portal_nav": "Home  ·  Shipment tracking  ·  Services  ·  Customs  ·  Staff portal",
-        "portal_hero": "Reliable freight across Central Asia",
-        "portal_hero_text": "140+ trucks, 6 bonded warehouses and a 24/7 dispatch team. "
-                            "Track your shipment in real time.",
-        "portal_stat1": "Active shipments",
-        "portal_stat2": "Warehouses",
-        "portal_stat3": "Clients",
-        "track_title": "📦 Shipment status lookup",
-        "track_label": "Tracking ID",
-        "track_placeholder": "e.g. NX-402, NX-819, NX-905",
-        "track_button": "Track",
-        "track_empty": "Enter a tracking ID.",
+        "portal_brand": "Alvora University",
+        "portal_tagline": "Finance & Accounting Office · Student Payments Portal",
+        "portal_nav": "Home  ·  Contract status  ·  Payment details  ·  Scholarships  ·  Staff sign-in",
+        "portal_hero": "Tuition payments — fast, transparent and online",
+        "portal_hero_text": "Check your contract amount, paid part and outstanding balance in real time with "
+                            "your student ID. Questions: Accounting office, building 2, room 104.",
+        "portal_stat1": "Students",
+        "portal_stat2": "Faculties",
+        "portal_stat3": "Payment rate",
+        "track_title": "🎓 Contract status lookup",
+        "track_label": "Student ID",
+        "track_placeholder": "e.g. AU-2402, AU-2819, AU-2905",
+        "track_button": "Check",
+        "track_empty": "Enter a student ID.",
         "track_found": "Shipment **{tid}** — in transit. Current location: Tashkent central terminal. "
                        "Estimated delivery: 2 days.",
         "track_route": "Route: Tashkent → Almaty  ·  Vehicle: NX-TR-118  ·  Weight: 18.4 t",
         "db_error": "Database error",
-        "track_notfound": "Shipment **{tid}** was not found. Check the number and try again.",
-        "trk_status": "Status",
-        "trk_route": "Route",
-        "trk_location": "Current location",
-        "trk_vehicle": "Vehicle",
-        "trk_weight": "Weight",
-        "trk_cargo": "Cargo",
-        "trk_eta": "Delivery date",
-        "login_title": "🔐 Staff sign-in (Staff Portal)",
+        "track_notfound": "Student **{tid}** was not found. Check the ID and try again.",
+        "stu_name": "Student",
+        "stu_faculty": "Faculty",
+        "stu_course": "Year / group",
+        "stu_contract": "Contract amount",
+        "stu_paid": "Paid",
+        "stu_debt": "Outstanding",
+        "stu_due": "Payment deadline",
+        "stu_ok": "Fully paid",
+        "stu_part": "Partially paid",
+        "stu_low": "In debt",
+        "sum": "UZS",
+        "login_title": "🔐 Accounting staff sign-in",
         "login_user": "Username",
         "login_pass": "Password",
         "login_button": "Sign in",
         "login_failed": "Invalid username or password.",
         "login_note": "Authorized personnel only. All activity is monitored.",
-        "ops_title": "Operations Control Panel",
-        "ops_welcome": "Signed in as **{user}**  ·  Role: Operations Manager",
+        "ops_title": "Accounting Control Panel",
+        "ops_welcome": "Signed in as **{user}**  ·  Role: Chief Accountant",
         "logout": "Sign out",
         "ops_sec_backup": "💾 Backups (Backup Manager)",
-        "ops_sec_clients": "💳 VIP Clients & Payments",
+        "ops_sec_clients": "💳 Student Payments & Contracts",
         "ops_sec_notes": "📝 IT Department Notes",
-        "backup_intro": "Nightly backups · nx-bkp-01:/srv/backup",
+        "backup_intro": "Nightly backups · au-bkp-01:/srv/backup",
         "col_file": "File",
         "col_size": "Size",
         "col_created": "Created",
         "download": "Download",
-        "clients_intro": "Key corporate client contracts and payment details (2026)",
+        "clients_intro": "Academic year 2026-2027: student contracts and payment cards",
         "export_csv": "⬇ Export (CSV)",
         "notes_intro": "Internal technical notes of the IT department",
         "notes_item": "Infra note — SSH port, backup server, temporary access (26.11.2026)",
@@ -566,9 +578,7 @@ TRANSLATIONS = {
     },
 }
 
-SOC_ACCESS_KEY = "nexora-soc-2026"
 
 def t(key, lang="uz"):
     """Tarjima: t('alerts', 'en') -> 'Alerts'."""
     return TRANSLATIONS.get(lang, TRANSLATIONS["en"]).get(key, key)
-  

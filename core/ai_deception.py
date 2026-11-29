@@ -93,7 +93,7 @@ class VirtualFileSystem:
                   "www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\n"
                   "sshd:x:110:65534::/run/sshd:/usr/sbin/nologin\n"
                   "postgres:x:114:120:PostgreSQL administrator:/var/lib/postgresql:/bin/bash\n"
-                  "admin:x:1000:1000:Nexora Admin:/home/admin:/bin/bash\n"
+                  "admin:x:1000:1000:Alvora IT Admin:/home/admin:/bin/bash\n"
                   "ubuntu:x:1001:1001::/home/ubuntu:/bin/bash\n"
                   "deploy:x:1002:1002:CI deploy:/home/deploy:/bin/bash\n")
         a("/etc/passwd", "f", passwd)
@@ -122,26 +122,26 @@ class VirtualFileSystem:
         a("/home/admin/notes.txt", "f", "- rotate prod DB password (see prod_db_credentials.env)\n"
           "- move salary report to /srv/backup before audit\n", owner="admin")
         a("/home/admin/scripts", "d", owner="admin")
-        a("/home/admin/scripts/backup.sh", "f", "#!/bin/bash\npg_dump nexora_prod | gzip > "
-          "/srv/backup/nexora_db_$(date +%F).sql.gz\n", owner="admin", mode="-rwxr-xr-x")
+        a("/home/admin/scripts/backup.sh", "f", "#!/bin/bash\npg_dump alvora_finance | gzip > "
+          "/srv/backup/alvora_db_$(date +%F).sql.gz\n", owner="admin", mode="-rwxr-xr-x")
         a("/home/ubuntu", "d", owner="ubuntu")
         a("/home/ubuntu/.bashrc", "f", "# ~/.bashrc\n", owner="ubuntu")
         a("/home/deploy", "d", owner="deploy")
         a("/home/deploy/app", "d", owner="deploy")
-        a("/home/deploy/app/docker-compose.yml", "f", "services:\n  api:\n    image: nexora/api:2.14\n"
+        a("/home/deploy/app/docker-compose.yml", "f", "services:\n  api:\n    image: alvora/finance-api:2.14\n"
           "    ports: ['443:8443']\n", owner="deploy")
         a("/root/.bash_history", "f", "apt update\napt upgrade -y\nsystemctl restart postgresql\n",
           mode="-rw-------")
         a("/root/.ssh", "d", mode="drwx------")
-        a("/root/.ssh/authorized_keys", "f", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9 admin@nexora\n",
+        a("/root/.ssh/authorized_keys", "f", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9 admin@alvora\n",
           mode="-rw-------")
         a("/srv/backup", "d")
-        a("/srv/backup/nexora_db_2026-11-20.sql.gz", "f", "\x1f\x8b[gzip data]")
-        a("/var/log/auth.log", "f", "Nov 26 08:01:12 nx-prod-db01 sshd[912]: Accepted publickey for admin\n",
+        a("/srv/backup/alvora_db_2026-11-20.sql.gz", "f", "\x1f\x8b[gzip data]")
+        a("/var/log/auth.log", "f", "Nov 26 08:01:12 au-fin-db01 sshd[912]: Accepted publickey for admin\n",
           mode="-rw-r-----")
         a("/var/log/nginx", "d")
         a("/var/log/nginx/access.log", "f", '10.0.0.15 - - [26/Nov/2026:08:00:01] "GET /health HTTP/1.1" 200 2\n')
-        a("/var/www/html/index.html", "f", "<h1>Nexora internal</h1>\n")
+        a("/var/www/html/index.html", "f", "<h1>Alvora Universiteti — ichki tizim</h1>\n")
         # Canary (tuzoq) fayllar
         for name, info in config.CANARY_FILES.items():
             for p in info["paths"]:
@@ -1098,7 +1098,7 @@ class ShellEmulator:
             return ("permission denied while trying to connect to the Docker daemon socket at "
                     "unix:///var/run/docker.sock\n"), False
         return ("CONTAINER ID   IMAGE               STATUS        PORTS                  NAMES\n"
-                "3f9a1c2b7d11   nexora/api:2.14     Up 10 days    0.0.0.0:443->8443/tcp  api\n")
+                "3f9a1c2b7d11   alvora/finance-api:2.14     Up 10 days    0.0.0.0:443->8443/tcp  api\n")
 
     def cmd_git(self, args, stdin):
         return "fatal: not a git repository (or any of the parent directories): .git\n", False

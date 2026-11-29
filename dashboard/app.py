@@ -1,5 +1,5 @@
 """
-dashboard/app.py — Nexora Logistics korporativ portali va SOC monitoring paneli (Streamlit + Plotly), UZ/EN.
+dashboard/app.py — Alvora Universiteti moliya portali va SOC monitoring paneli (Streamlit + Plotly), UZ/EN.
 
 Bitta ilovada ikki bo'lim:
   1) Korporativ portal — tashrif buyuruvchi (yoki hujumchi) ishlaydigan veb-sensor. Barcha so'rovlar
@@ -8,9 +8,11 @@ Bitta ilovada ikki bo'lim:
 
 Ishga tushirish:  python main.py dashboard    (yoki: streamlit run dashboard/app.py)
 """
+import hmac
 import html
 import json
 import os
+import time
 import sys
 import urllib.parse
 from datetime import datetime
@@ -31,12 +33,15 @@ from core.engine import HoneypotEngine  # noqa: E402
 from core.web_honeypot import IT_NOTES_FILE, VIP_FILE, WebPortal, sql_error_text, vip_clients_rows  # noqa: E402
 from simulator import attack_generator as sim  # noqa: E402
 
-st.set_page_config(page_title="Nexora Logistics", page_icon="🚚", layout="wide")
+st.set_page_config(page_title="Alvora Universiteti", page_icon="🎓", layout="wide")
 
-# SOC paneli faqat maxfiy kalitli havola orqali ochiladi:  ?view=soc&key=<SOC_ACCESS_KEY>
-# Oddiy havolada tashrif buyuruvchi (yoki hujumchi) faqat korporativ portalni ko'radi.
-_qp = st.query_params
-SOC_VIEW = _qp.get("view") == "soc" and _qp.get("key") == config.SOC_ACCESS_KEY
+# Saytning ikki qismi:
+#   /               — ochiq moliya portali (tashrif buyuruvchi yoki hujumchi faqat shuni ko'radi);
+#   /?view=soc      — yashirin SOC bo'limi: kiberxavfsizlik xodimi maxfiy kalitini kiritib kiradi.
+SOC_ACCESS_KEY = os.environ.get("SOC_ACCESS_KEY") or getattr(config, "SOC_ACCESS_KEY", "alvora-soc-2026")
+SOC_MAX_TRIES, SOC_LOCK_SEC = 5, 60
+WANT_SOC = st.query_params.get("view") == "soc"
+SOC_VIEW = bool(WANT_SOC and st.session_state.get("soc_auth"))
 
 DISPLAY_TZ = "Asia/Tashkent"
 MODE_COLORS = {config.MODE_TRADITIONAL: "#f59e0b", config.MODE_HYBRID: "#38bdf8"}
@@ -47,8 +52,8 @@ _tpl = go.layout.Template(pio.templates["plotly_dark"])
 _tpl.layout.paper_bgcolor = "rgba(0,0,0,0)"
 _tpl.layout.plot_bgcolor = "rgba(15,23,42,0.35)"
 _tpl.layout.font = dict(family="Inter, system-ui, sans-serif", color="#e2e8f0")
-pio.templates["nexora_dark"] = _tpl
-TEMPLATE = "nexora_dark"
+pio.templates["soc_dark"] = _tpl
+TEMPLATE = "soc_dark"
 RECON_TYPES = {"sqli", "xss", "lfi", "rce", "scanner", "brute_force"}
 DISCOVERY_TYPES = {"discovery", "privesc", "credential_dump"}
 INTERNAL_PATHS = ("/portal", "/backup", "/clients", "/it-notes")
@@ -109,6 +114,7 @@ hr{border-color:var(--line)!important}
 .nx-head{position:relative;overflow:hidden;border-radius:18px;padding:22px 26px;margin-bottom:16px;
  background:linear-gradient(120deg,rgba(14,165,233,.22),rgba(99,102,241,.20) 55%,rgba(15,23,42,.65));
  border:1px solid rgba(56,189,248,.35);box-shadow:0 0 40px rgba(56,189,248,.12)}
+.nx-head::before{content:'';position:absolute;left:0;top:0;right:0;height:4px;background:linear-gradient(90deg,#f5c451,#38bdf8,#818cf8)}
 .nx-head .b{font-size:1.75rem;font-weight:800;color:#fff;letter-spacing:-.02em}
 .nx-head .t{color:#bae6fd;font-size:.98rem;margin-top:2px}
 .nx-head .n{color:#93c5fd;font-size:.85rem;margin-top:12px;letter-spacing:.03em}
@@ -168,6 +174,10 @@ hr{border-color:var(--line)!important}
  color:#fee2e2;font-weight:700;animation:glow 1.3s ease-in-out infinite}
 .crit-banner .ic{font-size:1.5rem;animation:blink 1s steps(2,start) infinite}
 .crit-banner .sub{font-weight:500;color:#fecaca;font-size:.85rem;margin-top:2px}
+.soc-gate{text-align:center;margin:8vh auto 22px auto;max-width:560px}
+.soc-gate .ic{font-size:3rem;filter:drop-shadow(0 0 18px rgba(56,189,248,.6))}
+.soc-gate .t{font-size:1.6rem;font-weight:800;color:#fff;margin-top:8px}
+.soc-gate .s{color:var(--mut);font-size:.92rem;margin-top:6px}
 @keyframes glow{0%,100%{box-shadow:0 0 0 rgba(239,68,68,0)}50%{box-shadow:0 0 26px rgba(239,68,68,.6)}}
 @keyframes blink{to{visibility:hidden}}
 </style>""", unsafe_allow_html=True)
@@ -193,6 +203,38 @@ def T(key):
 
 
 MODE_LABEL = {config.MODE_TRADITIONAL: T("mode_traditional"), config.MODE_HYBRID: T("mode_ai_hybrid")}
+
+
+def soc_gate():
+    """Yashirin SOC bo'limiga kirish: maxfiy kalit, 5 ta xato urinishdan keyin 60 soniya blok."""
+    st.markdown(f"<div class='soc-gate'><div class='ic'>🛡️</div><div class='t'>{T('soc_login_title')}</div>"
+                f"<div class='s'>{T('soc_login_sub')}</div></div>", unsafe_allow_html=True)
+    _l, mid, _r = st.columns([1, 1.3, 1])
+    with mid:
+        locked = st.session_state.get("soc_lock_until", 0) - time.time()
+        with st.form("soc_login"):
+            key = st.text_input(T("soc_key"), type="password")
+            ok = st.form_submit_button(T("soc_enter"), type="primary", width="stretch")
+        if locked > 0:
+            st.error(T("soc_locked").format(sec=int(locked) + 1))
+        elif ok:
+            if hmac.compare_digest(key.encode("utf-8"), SOC_ACCESS_KEY.encode("utf-8")):
+                st.session_state["soc_auth"] = True
+                st.session_state["soc_fails"] = 0
+                st.rerun()
+            fails = st.session_state.get("soc_fails", 0) + 1
+            st.session_state["soc_fails"] = fails
+            if fails >= SOC_MAX_TRIES:
+                st.session_state["soc_lock_until"] = time.time() + SOC_LOCK_SEC
+                st.session_state["soc_fails"] = 0
+                st.error(T("soc_locked").format(sec=SOC_LOCK_SEC))
+            else:
+                st.error(T("soc_bad").format(left=SOC_MAX_TRIES - fails))
+    st.stop()
+
+
+if WANT_SOC and not SOC_VIEW:
+    soc_gate()
 
 
 # ==========================================================================
@@ -254,19 +296,25 @@ def portal_call(method, path, query=None, form=None):
     return status, body, extra
 
 
-def shipment_card(tid):
-    """Yuk reestridagi yozuv uchun HTML kartochka."""
-    sh = config.SHIPMENTS[tid]
-    badge = "b-ok" if sh["progress"] >= 1 else ("b-warn" if sh["progress"] < 0.5 else "b-info")
-    route = sh["route"] if lang == "uz" else sh["route_en"]
-    fields = [(T("trk_route"), route), (T("trk_location"), sh["location"][lang]),
-              (T("trk_cargo"), sh["cargo"][lang]), (T("trk_vehicle"), sh["vehicle"]),
-              (T("trk_weight"), sh["weight"]), (T("trk_eta"), sh["eta"])]
+def student_card(tid):
+    """Talaba kontrakt reestridagi yozuv uchun HTML kartochka."""
+    sd = config.STUDENTS[tid]
+    ratio = sd["paid"] / sd["contract"]
+    badge, status = (("b-ok", T("stu_ok")) if ratio >= 1 else
+                     ("b-warn", T("stu_low")) if ratio < 0.5 else ("b-info", T("stu_part")))
+
+    def money(v):
+        return f"{v:,}".replace(",", " ") + " " + T("sum")
+
+    fields = [(T("stu_name"), sd["name"]), (T("stu_faculty"), sd["faculty"][lang]),
+              (T("stu_course"), f"{sd['course']} / {sd['group']}"), (T("stu_contract"), money(sd["contract"])),
+              (T("stu_paid"), money(sd["paid"])), (T("stu_debt"), money(sd["contract"] - sd["paid"])),
+              (T("stu_due"), sd["due"])]
     cells = "".join(f"<div><div class='k'>{html.escape(k)}</div><div class='v'>{html.escape(v)}</div></div>"
                     for k, v in fields)
-    return (f"<div class='ship'><div class='hd'><span class='id'>📦 {html.escape(tid)}</span>"
-            f"<span class='badge {badge}'>{html.escape(sh['status'][lang])}</span></div>"
-            f"<div class='grid'>{cells}</div><div class='bar'><i style='width:{int(sh['progress'] * 100)}%'></i>"
+    return (f"<div class='ship'><div class='hd'><span class='id'>🎓 {html.escape(tid)}</span>"
+            f"<span class='badge {badge}'>{html.escape(status)}</span></div>"
+            f"<div class='grid'>{cells}</div><div class='bar'><i style='width:{int(min(1, ratio) * 100)}%'></i>"
             f"</div></div>")
 
 
@@ -326,6 +374,9 @@ if SOC_VIEW:
                 st.success(T("reset_done"))
         if st.button("🔄 " + T("refresh"), width="stretch"):
             st.cache_data.clear()
+        if st.button("🔒 " + T("soc_logout"), width="stretch"):
+            st.session_state.pop("soc_auth", None)
+            st.rerun()
 
 
 # ==========================================================================
@@ -390,127 +441,134 @@ def kpi_card(col, label, value, sub=""):
                  f"<div class='s'>{sub}</div></div>", unsafe_allow_html=True)
 
 
-main_tabs = st.tabs([T("tab_portal"), T("tab_soc")]) if SOC_VIEW else [st.container()]
+main_tabs = [st.container(), st.container()]          # SOC bo'limida portal chizilmaydi
 
 # ==========================================================================
-#  1-BO'LIM. Nexora Logistics — korporativ portal
+#  1-BO'LIM. Alvora Universiteti — moliya portali
 # ==========================================================================
-with main_tabs[0]:
-    st.markdown(f"<div class='nx-head'><div class='b'>🚚 {T('portal_brand')}</div>"
-                f"<div class='t'>{T('portal_tagline')}</div><div class='n'>{T('portal_nav')}</div></div>",
-                unsafe_allow_html=True)
-
-    if not st.session_state.get("portal_auth"):
-        st.markdown(f"<div class='nx-hero'><h3>{T('portal_hero')}</h3>{T('portal_hero_text')}</div>",
+if not SOC_VIEW:
+    with main_tabs[0]:
+        st.markdown(f"<div class='nx-head'><div class='b'>🎓 {T('portal_brand')}</div>"
+                    f"<div class='t'>{T('portal_tagline')}</div><div class='n'>{T('portal_nav')}</div></div>",
                     unsafe_allow_html=True)
-        m1, m2, m3 = st.columns(3)
-        m1.metric(T("portal_stat1"), "1 284")
-        m2.metric(T("portal_stat2"), "6")
-        m3.metric(T("portal_stat3"), "312")
 
-        left, right = st.columns(2, gap="large")
-        with left:
-            st.subheader(T("track_title"))
-            with st.form("track_form", clear_on_submit=False):
-                tid = st.text_input(T("track_label"), placeholder=T("track_placeholder"))
-                tracked = st.form_submit_button(T("track_button"), type="primary")
-            if tracked:
-                if not tid.strip():
-                    st.session_state["track_result"] = ("empty", "")
-                else:
-                    code, _body, _ = portal_call("GET", "/track", {"id": tid})
-                    if code == 500:
-                        st.session_state["track_result"] = ("error", tid)
-                    elif tid.strip().upper() in config.SHIPMENTS:
-                        st.session_state["track_result"] = ("ok", tid.strip().upper())
+        if not st.session_state.get("portal_auth"):
+            st.markdown(f"<div class='nx-hero'><h3>{T('portal_hero')}</h3>{T('portal_hero_text')}</div>",
+                        unsafe_allow_html=True)
+            m1, m2, m3 = st.columns(3)
+            m1.metric(T("portal_stat1"), "4 812")
+            m2.metric(T("portal_stat2"), "7")
+            m3.metric(T("portal_stat3"), "86%")
+
+            left, right = st.columns(2, gap="large")
+            with left:
+                st.subheader(T("track_title"))
+                with st.form("track_form", clear_on_submit=False):
+                    tid = st.text_input(T("track_label"), placeholder=T("track_placeholder"))
+                    tracked = st.form_submit_button(T("track_button"), type="primary")
+                if tracked:
+                    if not tid.strip():
+                        st.session_state["track_result"] = ("empty", "")
                     else:
-                        st.session_state["track_result"] = ("missing", tid)
-            kind, value = st.session_state.get("track_result", (None, ""))
-            if kind == "empty":
-                st.info(T("track_empty"))
-            elif kind == "error":
-                st.error(T("db_error"))
-                st.code(sql_error_text(value), language="text", wrap_lines=True)
-            elif kind == "missing":
-                st.warning(T("track_notfound").replace("**{tid}**", _safe_inline(value)))
-            elif kind == "ok":
-                st.markdown(shipment_card(value), unsafe_allow_html=True)
+                        code, _body, _ = portal_call("GET", "/track", {"id": tid})
+                        if code == 500:
+                            st.session_state["track_result"] = ("error", tid)
+                        elif tid.strip().upper() in config.STUDENTS:
+                            st.session_state["track_result"] = ("ok", tid.strip().upper())
+                        else:
+                            st.session_state["track_result"] = ("missing", tid)
+                kind, value = st.session_state.get("track_result", (None, ""))
+                if kind == "empty":
+                    st.info(T("track_empty"))
+                elif kind == "error":
+                    st.error(T("db_error"))
+                    st.code(sql_error_text(value), language="text", wrap_lines=True)
+                elif kind == "missing":
+                    st.warning(T("track_notfound").replace("**{tid}**", _safe_inline(value)))
+                elif kind == "ok":
+                    st.markdown(student_card(value), unsafe_allow_html=True)
 
-        with right:
-            st.subheader(T("login_title"))
-            with st.form("login_form", clear_on_submit=False):
-                user = st.text_input(T("login_user"))
-                pwd = st.text_input(T("login_pass"), type="password")
-                signed = st.form_submit_button(T("login_button"), type="primary")
-            st.caption(T("login_note"))
-            if signed:
-                code, _body, extra = portal_call("POST", "/login", form={"username": user, "password": pwd})
-                if code == 302 and extra.get("Location") == "/portal":
-                    st.session_state["portal_auth"] = True
-                    st.session_state["portal_user"] = user.split("'")[0].strip() or "admin"
-                    st.session_state["ops_section"] = None
-                    portal_call("GET", "/portal")
-                    st.rerun()
-                else:
-                    st.error(T("login_failed"))
-    else:
-        top_l, top_r = st.columns([5, 1])
-        top_l.markdown(f"<div class='nx-ops'><b>⚙️ {T('ops_title')}</b><br>"
-                       f"{html.escape(T('ops_welcome').replace('**{user}**', st.session_state['portal_user'][:40]))}"
-                       f"</div>", unsafe_allow_html=True)
-        if top_r.button(T("logout"), width="stretch"):
-            for k in ("portal_auth", "portal_user", "ops_section", "notes_open"):
-                st.session_state.pop(k, None)
-            st.rerun()
-
-        sections = {"/backup": T("ops_sec_backup"), "/clients": T("ops_sec_clients"),
-                    "/it-notes": T("ops_sec_notes")}
-        chosen = st.segmented_control(T("ops_title"), list(sections), format_func=sections.get, default="/backup",
-                                      label_visibility="collapsed", key="ops_choice")
-        chosen = chosen or "/backup"
-        if st.session_state.get("ops_section") != chosen:
-            st.session_state["ops_section"] = chosen
-            if chosen != "/it-notes":                     # IT eslatmasi faqat "ochish" bosilganda o'qiladi
-                portal_call("GET", chosen)
-
-        _, portal = portal_service()
-        if chosen == "/backup":
-            st.caption(T("backup_intro"))
-            files = portal.fs.children("/srv/backup")
-            hdr = st.columns([4, 2, 2, 2])
-            for h, name in zip(hdr, [T("col_file"), T("col_size"), T("col_created"), ""]):
-                h.markdown(f"**{name}**")
-            for name in files:
-                content = (config.CANARY_FILES[name]["content"] if name in config.CANARY_FILES
-                           else portal.fs.nodes[f"/srv/backup/{name}"]["c"])
-                c1, c2, c3, c4 = st.columns([4, 2, 2, 2])
-                c1.markdown(f"📄 `{name}`")
-                c2.write(f"{len(content) * 911:,} B")
-                c3.write("2026-11-20 02:30")
-                c4.download_button(T("download"), content.encode("utf-8", "replace"), file_name=name,
-                                   key=f"dl_{name}", width="stretch", on_click=portal_call,
-                                   args=("GET", "/backup/download", {"file": name}))
-        elif chosen == "/clients":
-            st.caption(T("clients_intro"))
-            df = pd.DataFrame(vip_clients_rows())
-            df["contract_value_usd"] = df["contract_value_usd"].astype(int).map(lambda v: f"${v:,}")
-            st.dataframe(df[["client_id", "company", "contact", "contract_no", "contract_value_usd",
-                             "payment_card", "swift", "valid_until"]], width="stretch", hide_index=True)
-            st.download_button(T("export_csv"), config.CANARY_FILES[VIP_FILE]["content"].encode("utf-8"),
-                               file_name=VIP_FILE, mime="text/csv", type="primary", key="dl_vip",
-                               on_click=portal_call, args=("GET", "/clients/export"))
+            with right:
+                st.subheader(T("login_title"))
+                with st.form("login_form", clear_on_submit=False):
+                    user = st.text_input(T("login_user"))
+                    pwd = st.text_input(T("login_pass"), type="password")
+                    signed = st.form_submit_button(T("login_button"), type="primary")
+                st.caption(T("login_note"))
+                if signed:
+                    code, _body, extra = portal_call("POST", "/login", form={"username": user, "password": pwd})
+                    if code == 302 and extra.get("Location") == "/portal":
+                        st.session_state["portal_auth"] = True
+                        st.session_state["portal_user"] = user.split("'")[0].strip() or "admin"
+                        st.session_state["ops_section"] = None
+                        portal_call("GET", "/portal")
+                        st.rerun()
+                    else:
+                        st.error(T("login_failed"))
         else:
-            st.caption(T("notes_intro"))
-            st.markdown(f"📝 **{IT_NOTES_FILE}** — {T('notes_item')}")
-            n1, n2, _ = st.columns([1, 1, 3])
-            if n1.button(T("notes_open"), key="open_notes", width="stretch"):
-                portal_call("GET", "/it-notes")
-                st.session_state["notes_open"] = True
-            n2.download_button(T("notes_download"), config.CANARY_FILES[IT_NOTES_FILE]["content"].encode("utf-8"),
-                               file_name=IT_NOTES_FILE, mime="text/plain", key="dl_notes", width="stretch",
-                               on_click=portal_call, args=("GET", "/it-notes", {"download": "1"}))
-            if st.session_state.get("notes_open"):
-                st.code(config.CANARY_FILES[IT_NOTES_FILE]["content"], language="text", wrap_lines=True)
+            top_l, top_r = st.columns([5, 1])
+            top_l.markdown(f"<div class='nx-ops'><b>⚙️ {T('ops_title')}</b><br>"
+                           f"{html.escape(T('ops_welcome').replace('**{user}**', st.session_state['portal_user'][:40]))}"
+                           f"</div>", unsafe_allow_html=True)
+            if top_r.button(T("logout"), width="stretch"):
+                for k in ("portal_auth", "portal_user", "ops_section", "notes_open"):
+                    st.session_state.pop(k, None)
+                st.rerun()
+
+            sections = {"/backup": T("ops_sec_backup"), "/clients": T("ops_sec_clients"),
+                        "/it-notes": T("ops_sec_notes")}
+            chosen = st.segmented_control(T("ops_title"), list(sections), format_func=sections.get, default="/backup",
+                                          label_visibility="collapsed", key="ops_choice")
+            chosen = chosen or "/backup"
+            if st.session_state.get("ops_section") != chosen:
+                st.session_state["ops_section"] = chosen
+                if chosen != "/it-notes":                     # IT eslatmasi faqat "ochish" bosilganda o'qiladi
+                    portal_call("GET", chosen)
+
+            _, portal = portal_service()
+            if chosen == "/backup":
+                st.caption(T("backup_intro"))
+                files = portal.fs.children("/srv/backup")
+                hdr = st.columns([4, 2, 2, 2])
+                for h, name in zip(hdr, [T("col_file"), T("col_size"), T("col_created"), ""]):
+                    h.markdown(f"**{name}**")
+                for name in files:
+                    content = (config.CANARY_FILES[name]["content"] if name in config.CANARY_FILES
+                               else portal.fs.nodes[f"/srv/backup/{name}"]["c"])
+                    c1, c2, c3, c4 = st.columns([4, 2, 2, 2])
+                    c1.markdown(f"📄 `{name}`")
+                    c2.write(f"{len(content) * 911:,} B")
+                    c3.write("2026-11-20 02:30")
+                    c4.download_button(T("download"), content.encode("utf-8", "replace"), file_name=name,
+                                       key=f"dl_{name}", width="stretch", on_click=portal_call,
+                                       args=("GET", "/backup/download", {"file": name}))
+            elif chosen == "/clients":
+                st.caption(T("clients_intro"))
+                df = pd.DataFrame(vip_clients_rows())
+                for col in ("contract_uzs", "paid_uzs"):
+                    df[col] = df[col].astype(int).map(lambda v: f"{v:,}".replace(",", " "))
+                heads = (["Talaba ID", "F.I.Sh.", "Fakultet", "Kurs", "Shartnoma №", "Kontrakt (so'm)",
+                          "To'langan (so'm)", "To'lov kartasi", "Bank", "Muddat"] if lang == "uz" else
+                         ["Student ID", "Full name", "Faculty", "Year", "Contract №", "Contract (UZS)", "Paid (UZS)",
+                          "Payment card", "Bank", "Deadline"])
+                cols = ["student_id", "full_name", "faculty", "course", "contract_no", "contract_uzs", "paid_uzs",
+                        "payment_card", "bank", "due_date"]
+                st.dataframe(df[cols].set_axis(heads, axis=1), width="stretch", hide_index=True)
+                st.download_button(T("export_csv"), config.CANARY_FILES[VIP_FILE]["content"].encode("utf-8"),
+                                   file_name=VIP_FILE, mime="text/csv", type="primary", key="dl_vip",
+                                   on_click=portal_call, args=("GET", "/clients/export"))
+            else:
+                st.caption(T("notes_intro"))
+                st.markdown(f"📝 **{IT_NOTES_FILE}** — {T('notes_item')}")
+                n1, n2, _ = st.columns([1, 1, 3])
+                if n1.button(T("notes_open"), key="open_notes", width="stretch"):
+                    portal_call("GET", "/it-notes")
+                    st.session_state["notes_open"] = True
+                n2.download_button(T("notes_download"), config.CANARY_FILES[IT_NOTES_FILE]["content"].encode("utf-8"),
+                                   file_name=IT_NOTES_FILE, mime="text/plain", key="dl_notes", width="stretch",
+                                   on_click=portal_call, args=("GET", "/it-notes", {"download": "1"}))
+                if st.session_state.get("notes_open"):
+                    st.code(config.CANARY_FILES[IT_NOTES_FILE]["content"], language="text", wrap_lines=True)
 
 # ==========================================================================
 #  2-BO'LIM. SOC monitoring va tahlil markazi
